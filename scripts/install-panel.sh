@@ -204,7 +204,8 @@ encode_docker_value() {
 }
 
 set_env_value() {
-  local file="$1" key="$2" encoded="$3" tmp="${file}.tmp.$$"
+  local file="$1" key="$2" encoded="$3"
+  local tmp="${file}.tmp.$$"
   KEY="$key" VAL="$encoded" awk '
     BEGIN { k = ENVIRON["KEY"]; v = ENVIRON["VAL"]; found = 0 }
     index($0, k "=") == 1 { print k "=" v; found = 1; next }
