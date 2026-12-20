@@ -83,7 +83,7 @@ const TasksConfigSchema = z
 const AppsConfigSchema = z
   .object({
     source: z.enum(['remote', 'local']).default('remote'),
-    remote_url: httpUrl.default('https://raw.githubusercontent.com/xekipanel/xekipanel/main/catalog/apps.json'),
+    remote_url: httpUrl.default('https://raw.githubusercontent.com/XekiNetworks/XekiPanel/main/catalog/apps.json'),
     local_path: z.string().trim().min(1).default('../catalog/apps.json'),
     timeout_seconds: z.number().int().min(1).max(30).default(10),
     cache_ttl_seconds: z.number().int().min(0).max(86400).default(300),

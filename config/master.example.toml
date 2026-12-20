@@ -43,7 +43,7 @@ execution_history_limit = 200
 # App catalog source: "remote" fetches the single JSON catalog from remote_url; "local" reads local_path.
 # Local development can switch to "local" (or set XEKIPANEL_APPS_SOURCE=local).
 source = "remote"
-remote_url = "https://raw.githubusercontent.com/xekipanel/xekipanel/main/catalog/apps.json"
+remote_url = "https://raw.githubusercontent.com/XekiNetworks/XekiPanel/main/catalog/apps.json"
 local_path = "../catalog/apps.json"
 timeout_seconds = 10
 cache_ttl_seconds = 300

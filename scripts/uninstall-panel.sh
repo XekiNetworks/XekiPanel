@@ -122,6 +122,9 @@ done
 if command -v systemctl >/dev/null 2>&1; then
   run_quiet systemctl daemon-reload || true
 fi
+if [ -d /etc/xekipanel-panel ]; then
+  run rm -rf /etc/xekipanel-panel
+fi
 
 # 2. Stop local node process if an install directory was supplied.
 if [ -n "$INSTALL_DIR" ] && [ "$DRY_RUN" -eq 0 ]; then

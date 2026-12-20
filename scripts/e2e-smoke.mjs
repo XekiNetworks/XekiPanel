@@ -198,7 +198,7 @@ binary_dir = "${path.join(ROOT, 'apps/master/agent-dist')}"
 [apps]
 source = "local"
 local_path = "${path.join(ROOT, 'catalog/apps.json')}"
-remote_url = "https://raw.githubusercontent.com/xekipanel/xekipanel/main/catalog/apps.json"
+remote_url = "https://raw.githubusercontent.com/XekiNetworks/XekiPanel/main/catalog/apps.json"
 
 [alerts]
 enabled = true

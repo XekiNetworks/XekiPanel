@@ -133,7 +133,7 @@ rm -f ${shellSingleQuote(AGENT_CREDENTIALS_PATH)}
 cat > /etc/systemd/system/${AGENT_SYSTEMD_UNIT} <<'EOF'
 [Unit]
 Description=XekiPanel Agent
-Documentation=https://github.com/xekipanel/xekipanel
+Documentation=https://github.com/XekiNetworks/XekiPanel
 After=network-online.target
 Wants=network-online.target
 
