@@ -3,7 +3,7 @@
 ARG NODE_IMAGE=node:24-bookworm-slim
 ARG GO_IMAGE=golang:1.26-bookworm
 
-FROM ${GO_IMAGE} AS agent-builder
+FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS agent-builder
 ARG VERSION=0.1.0
 WORKDIR /src/apps/agent
 COPY apps/agent/go.mod apps/agent/go.sum ./
@@ -56,6 +56,7 @@ COPY --from=node-builder /src/apps/master/package.json ./apps/master/package.jso
 COPY --from=node-builder /src/apps/master/dist ./apps/master/dist
 COPY --from=node-builder /src/apps/web/dist ./web
 COPY --from=agent-builder /out/ ./agent-dist/
+COPY catalog/apps.json ./catalog/apps.json
 COPY deploy/config/master.toml ./config/master.toml
 
 RUN mkdir -p /app/data && chown -R node:node /app/data

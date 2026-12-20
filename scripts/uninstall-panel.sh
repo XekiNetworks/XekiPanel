@@ -148,13 +148,13 @@ if command -v docker >/dev/null 2>&1 && { [ "$DRY_RUN" -eq 1 ] || docker info >/
   if [ "$PURGE" -eq 1 ]; then
     if [ "$DRY_RUN" -eq 1 ]; then
       echo "[dry-run] docker volume rm 'xekipanel-data' / '<compose-project>_xekipanel-data'"
-      echo "[dry-run] docker image rm 'xekipanel/xekipanel:*'"
+      echo "[dry-run] docker image rm 'ghcr.io/xekinetworks/xekipanel:*' (and legacy xekipanel/xekipanel:*)"
     else
       volumes="$(docker volume ls --format '{{.Name}}' 2>/dev/null | grep -E '(^|_)xekipanel-data$' || true)"
       for volume in $volumes; do
         docker volume rm "$volume" >/dev/null 2>&1 || true
       done
-      images="$(docker image ls --format '{{.Repository}}:{{.Tag}}' 2>/dev/null | grep '^xekipanel/xekipanel:' || true)"
+      images="$(docker image ls --format '{{.Repository}}:{{.Tag}}' 2>/dev/null | grep -E '^(xekipanel/xekipanel:|ghcr\.io/xekinetworks/xekipanel:)' || true)"
       for image in $images; do
         docker image rm "$image" >/dev/null 2>&1 || true
       done

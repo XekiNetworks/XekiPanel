@@ -1,11 +1,6 @@
 services:
   xekipanel:
-    build:
-      context: ..
-      dockerfile: deploy/Dockerfile
-      args:
-        VERSION: "0.1.0"
-    image: xekipanel/xekipanel:0.1.0
+    image: "${XEKIPANEL_IMAGE:-ghcr.io/xekinetworks/xekipanel:latest}"
     container_name: xekipanel
     restart: unless-stopped
     ports:

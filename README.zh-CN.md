@@ -44,7 +44,7 @@ pnpm dev
 
 ### 生产部署（安装脚本）
 
-生产环境直接从 GitHub raw 拉取独立安装脚本执行，无需预先 `git clone`。脚本会把源码归档下载到 `/opt/xekipanel`，默认构建并启动 Docker Compose 栈，等待 `/api/health` 健康检查通过并输出面板地址。两种部署模式都会自动构建并内置 `amd64` / `arm64` Agent 二进制，无需预编译文件：
+生产环境直接从 GitHub raw 拉取独立安装脚本执行，无需预先 `git clone`。脚本会在 `/opt/xekipanel` 创建托管部署目录，拉取预构建的 GHCR 多架构镜像（`ghcr.io/xekinetworks/xekipanel:latest`，含 `amd64` + `arm64`），再通过 Docker Compose 启动——安装机上不构建镜像。脚本会等待 `/api/health` 健康检查通过并输出面板地址；镜像内已内置两个架构的 Agent 二进制（`xekipanel-agent-linux-amd64` / `xekipanel-agent-linux-arm64` 及 SHA-256 文件），无需额外提供预编译文件：
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/XekiNetworks/XekiPanel/main/scripts/install-panel.sh \
@@ -69,7 +69,8 @@ curl -fsSL https://raw.githubusercontent.com/XekiNetworks/XekiPanel/main/scripts
 - `--port 8080` — Docker 映射的宿主机端口，或 systemd 模式下 Master 的监听端口。
 - `--public-url https://panel.example.com` — 生成 Agent 安装命令时使用的公网地址。
 - `--admin-username admin` / `--admin-password ...` — 初始管理员；在交互终端未传密码时会安全提示输入。
-- `--install-dir /opt/xekipanel` — 部署/源码目录，也是自动下载源码归档的位置。
+- `--install-dir /opt/xekipanel` — 托管部署目录。Docker 模式在此目录写入 Compose 文件并拉取 GHCR 镜像，不下载或构建源码镜像。
+- `--image ghcr.io/xekinetworks/xekipanel:latest` / `--image-tag TAG` — 覆盖 Docker 模式使用的 GHCR 镜像或标签。默认映射：`--ref main` → `latest`，`vX.Y.Z` → `X.Y.Z`，其他 ref → 净化后的标签（完整 commit SHA → `sha-<short>`）。
 - `--data-dir /var/lib/xekipanel` — systemd 模式的 SQLite 数据目录。
 - `--ref main` — 要下载的分支或标签归档。
 - `-y, --yes` — 自动安装缺失的 Docker/Compose（Docker 模式）或 Node.js ≥ 22.12、pnpm、Go ≥ 1.26、curl/tar 与系统工具（systemd 模式），不再询问。

@@ -44,7 +44,7 @@ pnpm dev
 
 ### Production Deployment (install script)
 
-Production deployments use the standalone installer directly from GitHub raw — no `git clone` is required. The script downloads the source archive to `/opt/xekipanel`, builds and starts the default Docker Compose stack, waits for `/api/health`, and prints the panel URL. Both deployment modes build and bundle the `amd64`/`arm64` Agent binaries automatically, so no prebuilt binaries are required:
+Production deployments use the standalone installer directly from GitHub raw — no `git clone` is required. The script creates a managed deployment in `/opt/xekipanel`, pulls the prebuilt multi-arch GHCR image (`ghcr.io/xekinetworks/xekipanel:latest`, `amd64` + `arm64`), and starts it with Docker Compose — no image is built on the installation host. It waits for `/api/health` and prints the panel URL. The image bundles both Agent binaries (`xekipanel-agent-linux-amd64` and `xekipanel-agent-linux-arm64` with SHA-256 files), so no prebuilt binaries need to be supplied:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/XekiNetworks/XekiPanel/main/scripts/install-panel.sh \
@@ -69,7 +69,8 @@ Useful options:
 - `--port 8080` — host port published by Docker, or the Master listen port in systemd mode.
 - `--public-url https://panel.example.com` — public URL used in generated Agent install commands.
 - `--admin-username admin` / `--admin-password ...` — bootstrap admin; the password is prompted securely when omitted on a TTY.
-- `--install-dir /opt/xekipanel` — deployment/source directory (also where the archive is downloaded).
+- `--install-dir /opt/xekipanel` — managed deployment directory. Docker mode writes the Compose file there and pulls the GHCR image instead of downloading/building source.
+- `--image ghcr.io/xekinetworks/xekipanel:latest` / `--image-tag TAG` — override the GHCR image or tag used by Docker mode. By default `--ref main` maps to `latest`, a `vX.Y.Z` ref maps to `X.Y.Z`, and other refs map to a sanitized tag (or `sha-<short>` for a full commit SHA).
 - `--data-dir /var/lib/xekipanel` — SQLite data directory for systemd mode.
 - `--ref main` — branch/tag archive to download.
 - `-y, --yes` — automatically install missing Docker/Compose (Docker mode) or Node.js ≥ 22.12, pnpm, Go ≥ 1.26, curl/tar/system tools (systemd mode) without prompting.

@@ -17,6 +17,8 @@ PUBLIC_URL="${XEKIPANEL_MASTER_PUBLIC_URL:-}"
 ADMIN_USERNAME="${XEKIPANEL_ADMIN_USERNAME:-}"
 ADMIN_PASSWORD="${XEKIPANEL_ADMIN_PASSWORD:-}"
 JWT_SECRET="${XEKIPANEL_MASTER_JWT_SECRET:-}"
+IMAGE="${XEKIPANEL_IMAGE:-}"
+IMAGE_TAG="${XEKIPANEL_IMAGE_TAG:-}"
 ARCHIVE_URL="${XEKIPANEL_ARCHIVE_URL:-}"
 SOURCE_DIR=""
 DRY_RUN=0
@@ -26,6 +28,8 @@ ADMIN_USERNAME_SET=0
 ADMIN_PASSWORD_SET=0
 PUBLIC_URL_SET=0
 JWT_SECRET_SET=0
+IMAGE_SET=0
+IMAGE_TAG_SET=0
 NODE_VERSION="22.12.0"
 PNPM_VERSION="12.28.0"
 GO_VERSION="1.26.0"
@@ -34,6 +38,8 @@ if [ -n "${XEKIPANEL_ADMIN_USERNAME:-}" ]; then ADMIN_USERNAME_SET=1; fi
 if [ -n "${XEKIPANEL_ADMIN_PASSWORD:-}" ]; then ADMIN_PASSWORD_SET=1; fi
 if [ -n "${XEKIPANEL_MASTER_PUBLIC_URL:-}" ]; then PUBLIC_URL_SET=1; fi
 if [ -n "${XEKIPANEL_MASTER_JWT_SECRET:-}" ]; then JWT_SECRET_SET=1; fi
+if [ -n "${XEKIPANEL_IMAGE:-}" ]; then IMAGE_SET=1; fi
+if [ -n "${XEKIPANEL_IMAGE_TAG:-}" ]; then IMAGE_TAG_SET=1; fi
 
 usage() {
   cat <<'USAGE'
@@ -53,6 +59,8 @@ Options:
   --admin-password PASS     Bootstrap admin password (10-128 chars; prompted when omitted on a TTY)
   --jwt-secret SECRET       JWT secret override (at least 32 characters; empty auto-generates)
   --ref REF                 Git ref/archive branch to download (default: main)
+  --image IMAGE             Container image for Docker mode (default: ghcr.io/xekinetworks/xekipanel:<tag from --ref>)
+  --image-tag TAG           Image tag for Docker mode when --image is not given
   --source-dir DIR          Use a local XekiPanel checkout instead of downloading the archive
   --archive-url URL         Override source archive URL (default: GitHub branch tarball)
   -y, --yes                 Automatically install missing dependencies without prompting
@@ -62,7 +70,7 @@ Options:
 Environment variables: XEKIPANEL_MODE, XEKIPANEL_PANEL_DIR, XEKIPANEL_PANEL_DATA_DIR,
 XEKIPANEL_PANEL_CONFIG_DIR, XEKIPANEL_PORT, XEKIPANEL_MASTER_PUBLIC_URL,
 XEKIPANEL_ADMIN_USERNAME, XEKIPANEL_ADMIN_PASSWORD, XEKIPANEL_MASTER_JWT_SECRET,
-XEKIPANEL_REF, XEKIPANEL_ARCHIVE_URL, XEKIPANEL_AUTO_INSTALL.
+XEKIPANEL_REF, XEKIPANEL_ARCHIVE_URL, XEKIPANEL_AUTO_INSTALL, XEKIPANEL_IMAGE, XEKIPANEL_IMAGE_TAG.
 USAGE
 }
 
@@ -81,6 +89,8 @@ while [ "$#" -gt 0 ]; do
     --admin-password) ADMIN_PASSWORD="${2:?missing value for --admin-password}"; ADMIN_PASSWORD_SET=1; shift 2 ;;
     --jwt-secret) JWT_SECRET="${2:?missing value for --jwt-secret}"; JWT_SECRET_SET=1; shift 2 ;;
     --ref) REF="${2:?missing value for --ref}"; shift 2 ;;
+    --image) IMAGE="${2:?missing value for --image}"; IMAGE_SET=1; shift 2 ;;
+    --image-tag) IMAGE_TAG="${2:?missing value for --image-tag}"; IMAGE_TAG_SET=1; shift 2 ;;
     --source-dir) SOURCE_DIR="${2:?missing value for --source-dir}"; shift 2 ;;
     --archive-url) ARCHIVE_URL="${2:?missing value for --archive-url}"; shift 2 ;;
     -y|--yes) AUTO_YES=1; shift ;;
@@ -136,6 +146,12 @@ if [ -n "$JWT_SECRET" ] && [ "${#JWT_SECRET}" -lt 32 ]; then
 fi
 if [ -n "$ADMIN_PASSWORD" ]; then
   [ "${#ADMIN_PASSWORD}" -ge 10 ] && [ "${#ADMIN_PASSWORD}" -le 128 ] || die "admin password must be 10-128 characters"
+fi
+if [ -n "$IMAGE" ]; then
+  [[ "$IMAGE" =~ ^[A-Za-z0-9._/:@-]+$ ]] || die "--image contains invalid characters"
+fi
+if [ -n "$IMAGE_TAG" ]; then
+  [[ "$IMAGE_TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || die "--image-tag contains invalid characters"
 fi
 
 run() {
@@ -519,6 +535,27 @@ if [ "$MODE" = "docker" ]; then
     fi
     [ "$PUBLIC_URL_SET" -eq 1 ] || PUBLIC_URL="$(env_get "$ENV_FILE" XEKIPANEL_MASTER_PUBLIC_URL)"
     [ "$JWT_SECRET_SET" -eq 1 ] || JWT_SECRET="$(env_get "$ENV_FILE" XEKIPANEL_MASTER_JWT_SECRET)"
+    [ "$IMAGE_SET" -eq 1 ] || IMAGE="$(env_get "$ENV_FILE" XEKIPANEL_IMAGE)"
+  fi
+  if [ -z "$IMAGE" ]; then
+    if [ -z "$IMAGE_TAG" ]; then
+      case "$REF" in
+        main) IMAGE_TAG="latest" ;;
+        v[0-9]*)
+          IMAGE_TAG="${REF#v}"
+          [[ "$IMAGE_TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || IMAGE_TAG="latest"
+          ;;
+        *)
+          if [[ "$REF" =~ ^[0-9a-fA-F]{40}$ ]]; then
+            IMAGE_TAG="sha-${REF:0:7}"
+          else
+            IMAGE_TAG="$(printf '%s' "$REF" | tr '/' '-')"
+            [[ "$IMAGE_TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || IMAGE_TAG="latest"
+          fi
+          ;;
+      esac
+    fi
+    IMAGE="ghcr.io/xekinetworks/xekipanel:${IMAGE_TAG}"
   fi
   PORT="${PORT:-8080}"
   if [ -z "$ADMIN_PASSWORD" ]; then
@@ -533,8 +570,8 @@ if [ "$MODE" = "docker" ]; then
 
   if [ "$DRY_RUN" -eq 1 ]; then
     log "dry-run: mode=docker install_dir=$INSTALL_DIR port=$PORT public_url=${PUBLIC_URL:-<derived>} admin=$ADMIN_USERNAME"
-    log "dry-run: source=$([ -n "$SOURCE_DIR" ] && printf '%s' "$SOURCE_DIR" || { [ -f "$COMPOSE_FILE" ] && printf '%s' "$INSTALL_DIR" || printf 'download %s' "$ARCHIVE_URL"; })"
-    log "dry-run: write $ENV_FILE (0600) and run: docker compose --env-file $ENV_FILE -f $COMPOSE_FILE up -d --build"
+    log "dry-run: source=$([ -n "$SOURCE_DIR" ] && printf '%s' "$SOURCE_DIR" || { [ -f "$COMPOSE_FILE" ] && printf '%s' "$INSTALL_DIR" || printf 'managed compose (no source download)'; })"
+    log "dry-run: image=$IMAGE write $ENV_FILE (0600) and run: docker compose pull, then docker compose up -d (no local build)"
     log "dry-run: wait for http://127.0.0.1:${PORT}/api/health"
     exit 0
   fi
@@ -554,21 +591,46 @@ if [ "$MODE" = "docker" ]; then
   elif [ -f "$COMPOSE_FILE" ] && [ -f "$INSTALL_DIR/package.json" ]; then
     log "Using existing source checkout at $INSTALL_DIR"
   else
-    if [ -d "$INSTALL_DIR" ] && [ -n "$(ls -A "$INSTALL_DIR" 2>/dev/null)" ]; then
-      die "$INSTALL_DIR already exists and is not a XekiPanel checkout"
-    fi
-    TMP_DIR="$(mktemp -d)"
-    log "Downloading source archive: $ARCHIVE_URL"
-    curl -fsSL --retry 3 --connect-timeout 15 "$ARCHIVE_URL" -o "$TMP_DIR/source.tar.gz"
-    mkdir -p "$TMP_DIR/src"
-    tar -xzf "$TMP_DIR/source.tar.gz" --strip-components=1 -C "$TMP_DIR/src"
-    [ -f "$TMP_DIR/src/deploy/docker-compose.yml" ] || die "downloaded archive is not a XekiPanel source tree"
-    mkdir -p "$INSTALL_DIR"
-    cp -a "$TMP_DIR/src/." "$INSTALL_DIR/"
+    log "Creating managed deployment in $INSTALL_DIR (GHCR image, no source download)"
+    mkdir -p "$INSTALL_DIR/deploy"
+  fi
+
+  if [ ! -f "$COMPOSE_FILE" ] || grep -Eq 'image:[[:space:]]*"?xekipanel/xekipanel:|^[[:space:]]*build:' "$COMPOSE_FILE"; then
+    cat > "$COMPOSE_FILE" <<'COMPOSE_EOF'
+services:
+  xekipanel:
+    image: "${XEKIPANEL_IMAGE:-ghcr.io/xekinetworks/xekipanel:latest}"
+    container_name: xekipanel
+    restart: unless-stopped
+    ports:
+      - "${XEKIPANEL_PORT:-8080}:8080"
+    environment:
+      XEKIPANEL_ADMIN_USERNAME: "${XEKIPANEL_ADMIN_USERNAME:-admin}"
+      XEKIPANEL_ADMIN_PASSWORD: "${XEKIPANEL_ADMIN_PASSWORD:-}"
+      XEKIPANEL_MASTER_JWT_SECRET: "${XEKIPANEL_MASTER_JWT_SECRET:-}"
+      XEKIPANEL_MASTER_PUBLIC_URL: "${XEKIPANEL_MASTER_PUBLIC_URL:-}"
+    volumes:
+      - xekipanel-data:/app/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:8080/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 4s
+      retries: 4
+      start_period: 15s
+
+volumes:
+  xekipanel-data:
+COMPOSE_EOF
   fi
 
   if [ ! -f "$ENV_FILE" ]; then
-    cp "$INSTALL_DIR/deploy/.env.example" "$ENV_FILE"
+    : > "$ENV_FILE"
   fi
   chmod 0600 "$ENV_FILE"
   set_env_value "$ENV_FILE" XEKIPANEL_PORT "$(encode_docker_value "$PORT")"
@@ -576,9 +638,14 @@ if [ "$MODE" = "docker" ]; then
   set_env_value "$ENV_FILE" XEKIPANEL_ADMIN_PASSWORD "$(encode_docker_value "$ADMIN_PASSWORD")"
   set_env_value "$ENV_FILE" XEKIPANEL_MASTER_PUBLIC_URL "$(encode_docker_value "$PUBLIC_URL")"
   set_env_value "$ENV_FILE" XEKIPANEL_MASTER_JWT_SECRET "$(encode_docker_value "$JWT_SECRET")"
+  set_env_value "$ENV_FILE" XEKIPANEL_IMAGE "$(encode_docker_value "$IMAGE")"
 
-  log "Building and starting XekiPanel with Docker Compose..."
-  (cd "$INSTALL_DIR/deploy" && docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --build)
+  log "Pulling XekiPanel image $IMAGE..."
+  if ! (cd "$INSTALL_DIR/deploy" && docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" pull xekipanel); then
+    die "failed to pull image $IMAGE; make sure the GHCR workflow published it, or pass --image/--image-tag/--ref"
+  fi
+  log "Starting XekiPanel with Docker Compose (prebuilt GHCR image, no local build)..."
+  (cd "$INSTALL_DIR/deploy" && docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d)
 
   HEALTH_URL="http://127.0.0.1:${PORT}/api/health"
   READY=0
@@ -600,6 +667,7 @@ if [ "$MODE" = "docker" ]; then
   log "Admin username: ${ADMIN_USERNAME}"
   log "Admin password: configured (stored in ${ENV_FILE}, mode 0600)"
   log "Config: ${ENV_FILE}"
+  log "Image: ${IMAGE}"
   exit 0
 fi
 
