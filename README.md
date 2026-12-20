@@ -72,7 +72,10 @@ Useful options:
 - `--install-dir /opt/xekipanel` — deployment/source directory (also where the archive is downloaded).
 - `--data-dir /var/lib/xekipanel` — SQLite data directory for systemd mode.
 - `--ref main` — branch/tag archive to download.
+- `-y, --yes` — automatically install missing Docker/Compose (Docker mode) or Node.js ≥ 22.12, pnpm, Go ≥ 1.26, curl/tar/system tools (systemd mode) without prompting.
 - `--dry-run` — preview the actions without changing the system.
+
+If Docker (or its Compose plugin) is missing in Docker mode, or required build tools are missing/outdated in systemd mode, the installer lists them and asks for confirmation before installing them automatically. In non-interactive runs, pass `--yes` (or set `XEKIPANEL_AUTO_INSTALL=1`).
 
 The installer can be re-run to adjust settings and rebuild the existing installation. Docker mode keeps values already present in `deploy/.env` unless overridden by options; systemd mode keeps an existing `/etc/xekipanel-panel/master.toml`. Run it from a local checkout with `sudo bash scripts/install-panel.sh` or pass `--source-dir .` to use local sources instead of downloading the archive.
 

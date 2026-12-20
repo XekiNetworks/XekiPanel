@@ -1,11 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# XekiPanel Panel installer (Master + Web).
-# Can be piped directly from GitHub raw:
-#   curl -fsSL https://raw.githubusercontent.com/XekiNetworks/XekiPanel/main/scripts/install-panel.sh \
-#     | sudo bash -s -- --public-url https://panel.example.com --admin-password '...'
-
 REPO_OWNER="XekiNetworks"
 REPO_NAME="XekiPanel"
 REPO_URL="https://github.com/${REPO_OWNER}/${REPO_NAME}"
@@ -25,11 +20,15 @@ JWT_SECRET="${XEKIPANEL_MASTER_JWT_SECRET:-}"
 ARCHIVE_URL="${XEKIPANEL_ARCHIVE_URL:-}"
 SOURCE_DIR=""
 DRY_RUN=0
+AUTO_YES="${XEKIPANEL_AUTO_INSTALL:-0}"
 PORT_SET=0
 ADMIN_USERNAME_SET=0
 ADMIN_PASSWORD_SET=0
 PUBLIC_URL_SET=0
 JWT_SECRET_SET=0
+NODE_VERSION="22.12.0"
+PNPM_VERSION="12.28.0"
+GO_VERSION="1.26.0"
 if [ -n "${XEKIPANEL_PORT:-}" ]; then PORT_SET=1; fi
 if [ -n "${XEKIPANEL_ADMIN_USERNAME:-}" ]; then ADMIN_USERNAME_SET=1; fi
 if [ -n "${XEKIPANEL_ADMIN_PASSWORD:-}" ]; then ADMIN_PASSWORD_SET=1; fi
@@ -41,7 +40,8 @@ usage() {
 Usage: install-panel.sh [options]
 
 Installs and starts XekiPanel Master + Web. When run without a local checkout, the source archive
-is downloaded from GitHub automatically (no git required).
+is downloaded from GitHub automatically (no git required). Missing Docker/Node/pnpm/Go dependencies
+are detected and can be installed automatically after confirmation.
 
 Options:
   --mode docker|systemd     Deployment mode (default: docker)
@@ -55,13 +55,14 @@ Options:
   --ref REF                 Git ref/archive branch to download (default: main)
   --source-dir DIR          Use a local XekiPanel checkout instead of downloading the archive
   --archive-url URL         Override source archive URL (default: GitHub branch tarball)
+  -y, --yes                 Automatically install missing dependencies without prompting
   --dry-run                 Print planned actions without changing the system
   -h, --help                Show this help
 
 Environment variables: XEKIPANEL_MODE, XEKIPANEL_PANEL_DIR, XEKIPANEL_PANEL_DATA_DIR,
 XEKIPANEL_PANEL_CONFIG_DIR, XEKIPANEL_PORT, XEKIPANEL_MASTER_PUBLIC_URL,
 XEKIPANEL_ADMIN_USERNAME, XEKIPANEL_ADMIN_PASSWORD, XEKIPANEL_MASTER_JWT_SECRET,
-XEKIPANEL_REF, XEKIPANEL_ARCHIVE_URL.
+XEKIPANEL_REF, XEKIPANEL_ARCHIVE_URL, XEKIPANEL_AUTO_INSTALL.
 USAGE
 }
 
@@ -82,6 +83,7 @@ while [ "$#" -gt 0 ]; do
     --ref) REF="${2:?missing value for --ref}"; shift 2 ;;
     --source-dir) SOURCE_DIR="${2:?missing value for --source-dir}"; shift 2 ;;
     --archive-url) ARCHIVE_URL="${2:?missing value for --archive-url}"; shift 2 ;;
+    -y|--yes) AUTO_YES=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "error: unknown option: $1" >&2; usage >&2; exit 1 ;;
@@ -156,6 +158,25 @@ run_quiet() {
   fi
 }
 
+has_tty() {
+  [ -r /dev/tty ] && [ -w /dev/tty ]
+}
+
+confirm_prompt() {
+  local message="$1" answer=""
+  if [ "$AUTO_YES" = "1" ] || [ "$AUTO_YES" = "true" ]; then
+    log "auto-confirmed: $message"
+    return 0
+  fi
+  has_tty || return 1
+  printf '%s [Y/n]: ' "$message" > /dev/tty
+  IFS= read -r answer < /dev/tty || answer=""
+  case "${answer:-Y}" in
+    [Yy]|[Yy][Ee][Ss]) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 require_cmd() {
   local cmd="$1" hint="${2:-}"
   command -v "$cmd" >/dev/null 2>&1 || die "required command not found: $cmd${hint:+ ($hint)}"
@@ -174,7 +195,6 @@ env_get() {
   printf '%s' "$value"
 }
 
-# Docker .env values are double-quoted with backslash, quote and dollar escaped for Compose interpolation.
 encode_docker_value() {
   local value="$1"
   value="${value//\\/\\\\}"
@@ -194,7 +214,6 @@ set_env_value() {
   mv "$tmp" "$file"
 }
 
-# Systemd EnvironmentFile quoting: backslashes and quotes are escaped; '$' is preserved literally.
 encode_systemd_value() {
   local value="$1"
   value="${value//\\/\\\\}"
@@ -204,12 +223,272 @@ encode_systemd_value() {
 
 prompt_admin_password() {
   local p1 p2
-  [ -t 0 ] || die "missing --admin-password (or XEKIPANEL_ADMIN_PASSWORD) for initial admin"
-  read -r -s -p "Admin password (10-128 chars): " p1; echo
-  read -r -s -p "Confirm admin password: " p2; echo
+  has_tty || die "missing --admin-password (or XEKIPANEL_ADMIN_PASSWORD) for initial admin"
+  printf 'Admin password (10-128 chars): ' > /dev/tty
+  IFS= read -r -s p1 < /dev/tty || true
+  printf '\n' > /dev/tty
+  printf 'Confirm admin password: ' > /dev/tty
+  IFS= read -r -s p2 < /dev/tty || true
+  printf '\n' > /dev/tty
   [ "$p1" = "$p2" ] || die "passwords do not match"
   [ "${#p1}" -ge 10 ] && [ "${#p1}" -le 128 ] || die "admin password must be 10-128 characters"
   ADMIN_PASSWORD="$p1"
+}
+
+pkg_install() {
+  if command -v apt-get >/dev/null 2>&1; then
+    DEBIAN_FRONTEND=noninteractive apt-get update -y
+    DEBIAN_FRONTEND=noninteractive apt-get install -y "$@"
+  elif command -v dnf >/dev/null 2>&1; then
+    dnf install -y "$@"
+  elif command -v yum >/dev/null 2>&1; then
+    yum install -y "$@"
+  elif command -v apk >/dev/null 2>&1; then
+    apk add --no-cache "$@"
+  elif command -v pacman >/dev/null 2>&1; then
+    pacman -Sy --noconfirm "$@"
+  else
+    return 1
+  fi
+}
+
+basic_packages() {
+  if command -v apt-get >/dev/null 2>&1; then
+    printf '%s\n' curl ca-certificates tar
+  elif command -v dnf >/dev/null 2>&1 || command -v yum >/dev/null 2>&1; then
+    printf '%s\n' curl ca-certificates tar
+  elif command -v apk >/dev/null 2>&1; then
+    printf '%s\n' curl ca-certificates tar
+  elif command -v pacman >/dev/null 2>&1; then
+    printf '%s\n' curl ca-certificates tar
+  fi
+}
+
+install_basic_tools() {
+  local pkgs=()
+  command -v curl >/dev/null 2>&1 || pkgs+=(curl)
+  command -v tar >/dev/null 2>&1 || pkgs+=(tar)
+  [ "${#pkgs[@]}" -gt 0 ] || return 0
+  local extra=()
+  mapfile -t extra < <(basic_packages | grep -E 'ca-certificates' || true)
+  if [ -n "$(command -v apt-get || true)" ] || [ -n "$(command -v dnf || true)" ] || [ -n "$(command -v yum || true)" ] || [ -n "$(command -v apk || true)" ] || [ -n "$(command -v pacman || true)" ]; then
+    pkgs+=("${extra[@]}")
+  fi
+  log "Installing basic tools: ${pkgs[*]}"
+  pkg_install "${pkgs[@]}" || die "failed to install basic tools: ${pkgs[*]}"
+}
+
+ensure_basic_tools() {
+  local missing=()
+  command -v curl >/dev/null 2>&1 || missing+=(curl)
+  command -v tar >/dev/null 2>&1 || missing+=(tar)
+  [ "${#missing[@]}" -eq 0 ] && return 0
+  if confirm_prompt "Missing tools: ${missing[*]}. Install them automatically?"; then
+    install_basic_tools
+  else
+    die "missing required tools: ${missing[*]} (pass --yes to install automatically)"
+  fi
+}
+
+install_docker_stack() {
+  install_basic_tools
+  log "Installing Docker Engine..."
+  curl -fsSL https://get.docker.com -o /tmp/get-docker.sh
+  sh /tmp/get-docker.sh
+  rm -f /tmp/get-docker.sh
+  if command -v systemctl >/dev/null 2>&1; then
+    systemctl enable --now docker >/dev/null 2>&1 || systemctl start docker >/dev/null 2>&1 || true
+  elif command -v service >/dev/null 2>&1; then
+    service docker start >/dev/null 2>&1 || true
+  fi
+  if ! command -v docker >/dev/null 2>&1; then
+    die "Docker installation failed"
+  fi
+  if ! docker compose version >/dev/null 2>&1; then
+    log "Installing Docker Compose plugin..."
+    if command -v apt-get >/dev/null 2>&1; then
+      pkg_install docker-compose-plugin || true
+    elif command -v dnf >/dev/null 2>&1 || command -v yum >/dev/null 2>&1; then
+      pkg_install docker-compose-plugin || true
+    fi
+  fi
+  if ! docker info >/dev/null 2>&1; then
+    warn "Docker daemon is not reachable after installation"
+  fi
+}
+
+ensure_docker() {
+  local need_install=0
+  if ! command -v docker >/dev/null 2>&1; then
+    need_install=1
+  elif ! docker compose version >/dev/null 2>&1; then
+    need_install=1
+  elif ! docker info >/dev/null 2>&1; then
+    if command -v systemctl >/dev/null 2>&1; then
+      systemctl enable --now docker >/dev/null 2>&1 || systemctl start docker >/dev/null 2>&1 || true
+      sleep 1
+    fi
+    if ! docker info >/dev/null 2>&1; then
+      need_install=0
+    fi
+  fi
+  if [ "$need_install" -eq 1 ]; then
+    if confirm_prompt "Docker (with Compose plugin) is not installed. Install Docker automatically?"; then
+      install_docker_stack
+    else
+      die "Docker is required for --mode docker (pass --yes to install automatically)"
+    fi
+  fi
+  require_cmd docker
+  docker compose version >/dev/null 2>&1 || die "docker compose plugin is required for --mode docker"
+  if ! docker info >/dev/null 2>&1; then
+    if confirm_prompt "Docker daemon is not running. Try to start Docker?"; then
+      if command -v systemctl >/dev/null 2>&1; then
+        systemctl enable --now docker >/dev/null 2>&1 || systemctl start docker >/dev/null 2>&1 || true
+      elif command -v service >/dev/null 2>&1; then
+        service docker start >/dev/null 2>&1 || true
+      fi
+      sleep 2
+    fi
+    docker info >/dev/null 2>&1 || die "cannot connect to Docker daemon; start Docker and re-run"
+  fi
+}
+
+node_ok() {
+  command -v node >/dev/null 2>&1 || return 1
+  node -e 'const p=process.versions.node.split(".").map(Number); process.exit(p[0]>22||(p[0]===22&&p[1]>=12)?0:1)' >/dev/null 2>&1
+}
+
+go_ok() {
+  command -v go >/dev/null 2>&1 || return 1
+  local version major minor
+  version="$(go env GOVERSION 2>/dev/null || true)"
+  version="${version#go}"
+  major="${version%%.*}"
+  minor="${version#*.}"
+  minor="${minor%%.*}"
+  [ -n "$major" ] && [ -n "$minor" ] || return 1
+  [ "$major" -gt 1 ] || { [ "$major" -eq 1 ] && [ "$minor" -ge 26 ]; }
+}
+
+install_node() {
+  install_basic_tools
+  local arch tarball url tmpdir
+  case "$(uname -m)" in
+    x86_64|amd64) arch="x64" ;;
+    aarch64|arm64) arch="arm64" ;;
+    *) die "unsupported architecture for automatic Node.js installation: $(uname -m)" ;;
+  esac
+  tmpdir="$(mktemp -d)"
+  url="https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${arch}.tar.gz"
+  log "Installing Node.js ${NODE_VERSION} (${arch})..."
+  curl -fsSL --retry 3 "$url" -o "$tmpdir/node.tar.gz"
+  mkdir -p /usr/local/lib/nodejs
+  tar -xzf "$tmpdir/node.tar.gz" -C /usr/local/lib/nodejs
+  ln -sf "/usr/local/lib/nodejs/node-v${NODE_VERSION}-linux-${arch}/bin/node" /usr/local/bin/node
+  ln -sf "/usr/local/lib/nodejs/node-v${NODE_VERSION}-linux-${arch}/bin/npm" /usr/local/bin/npm
+  ln -sf "/usr/local/lib/nodejs/node-v${NODE_VERSION}-linux-${arch}/bin/npx" /usr/local/bin/npx
+  rm -rf "$tmpdir"
+  node_ok || die "Node.js installation failed or version is still below 22.12"
+}
+
+install_pnpm() {
+  if command -v npm >/dev/null 2>&1; then
+    log "Installing pnpm ${PNPM_VERSION}..."
+    npm install -g "pnpm@${PNPM_VERSION}" --prefix /usr/local
+  elif command -v corepack >/dev/null 2>&1; then
+    log "Enabling pnpm ${PNPM_VERSION} via corepack..."
+    corepack enable || true
+    corepack prepare "pnpm@${PNPM_VERSION}" --activate
+  else
+    die "npm or corepack is required to install pnpm"
+  fi
+  hash -r 2>/dev/null || true
+  if ! command -v pnpm >/dev/null 2>&1; then
+    [ -x /usr/local/bin/pnpm ] || die "pnpm installation failed"
+  fi
+}
+
+install_go() {
+  install_basic_tools
+  local arch tmpdir
+  case "$(uname -m)" in
+    x86_64|amd64) arch="amd64" ;;
+    aarch64|arm64) arch="arm64" ;;
+    *) die "unsupported architecture for automatic Go installation: $(uname -m)" ;;
+  esac
+  tmpdir="$(mktemp -d)"
+  log "Installing Go ${GO_VERSION} (${arch})..."
+  curl -fsSL --retry 3 "https://go.dev/dl/go${GO_VERSION}.linux-${arch}.tar.gz" -o "$tmpdir/go.tar.gz"
+  rm -rf /usr/local/go
+  tar -xzf "$tmpdir/go.tar.gz" -C /usr/local
+  rm -rf "$tmpdir"
+  export PATH="/usr/local/go/bin:${PATH}"
+  go_ok || die "Go installation failed or version is still below 1.26"
+}
+
+install_systemd_tools() {
+  local pkgs=()
+  if command -v apt-get >/dev/null 2>&1; then
+    pkgs=(systemd passwd)
+  elif command -v dnf >/dev/null 2>&1 || command -v yum >/dev/null 2>&1; then
+    pkgs=(systemd shadow-utils)
+  elif command -v apk >/dev/null 2>&1; then
+    pkgs=(systemd shadow)
+  elif command -v pacman >/dev/null 2>&1; then
+    pkgs=(systemd shadow)
+  else
+    die "cannot install systemd/useradd automatically: unsupported package manager"
+  fi
+  log "Installing system tools: ${pkgs[*]}"
+  pkg_install "${pkgs[@]}" || die "failed to install system tools: ${pkgs[*]}"
+}
+
+ensure_systemd_deps() {
+  local need_pkg=0
+  local need_node=0
+  local need_pnpm=0
+  local need_go=0
+  local missing=()
+  command -v curl >/dev/null 2>&1 || missing+=(curl)
+  command -v tar >/dev/null 2>&1 || missing+=(tar)
+  command -v systemctl >/dev/null 2>&1 || { missing+=(systemctl); need_pkg=1; }
+  command -v useradd >/dev/null 2>&1 || { missing+=(useradd); need_pkg=1; }
+  command -v install >/dev/null 2>&1 || { missing+=(install); need_pkg=1; }
+  if ! node_ok; then
+    missing+=(node)
+    need_node=1
+  fi
+  if ! command -v pnpm >/dev/null 2>&1 && ! [ -x /usr/local/bin/pnpm ]; then
+    missing+=(pnpm)
+    need_pnpm=1
+  fi
+  if ! go_ok; then
+    missing+=(go)
+    need_go=1
+  fi
+  if [ "${#missing[@]}" -eq 0 ]; then
+    return 0
+  fi
+  if confirm_prompt "Missing or outdated environment: ${missing[*]}. Install automatically?"; then
+    install_basic_tools
+    if [ "$need_pkg" -eq 1 ]; then
+      install_systemd_tools
+    fi
+    if [ "$need_node" -eq 1 ]; then
+      install_node
+    fi
+    if [ "$need_pnpm" -eq 1 ]; then
+      install_pnpm
+    fi
+    if [ "$need_go" -eq 1 ]; then
+      install_go
+    fi
+    hash -r 2>/dev/null || true
+    export PATH="/usr/local/go/bin:/usr/local/bin:${PATH}"
+  else
+    die "missing or outdated environment: ${missing[*]} (pass --yes to install automatically)"
+  fi
 }
 
 TMP_DIR=""
@@ -259,11 +538,8 @@ if [ "$MODE" = "docker" ]; then
     exit 0
   fi
 
-  require_cmd curl
-  require_cmd tar
-  require_cmd docker "Docker Engine is required for --mode docker"
-  docker compose version >/dev/null 2>&1 || die "docker compose plugin is required for --mode docker"
-  docker info >/dev/null 2>&1 || die "cannot connect to Docker daemon"
+  ensure_basic_tools
+  ensure_docker
 
   if [ -n "$SOURCE_DIR" ]; then
     [ -d "$SOURCE_DIR" ] || die "--source-dir not found: $SOURCE_DIR"
@@ -326,7 +602,6 @@ if [ "$MODE" = "docker" ]; then
   exit 0
 fi
 
-# ---------------- systemd mode ----------------
 if [ -f "$CONFIG_DIR/master.toml" ]; then
   cfg_port="$(awk -F= '/^[[:space:]]*port[[:space:]]*=/{gsub(/[^0-9]/,"",$2); print $2; exit}' "$CONFIG_DIR/master.toml" || true)"
   [ -n "$PORT" ] || PORT="$cfg_port"
@@ -350,15 +625,7 @@ if [ "$DRY_RUN" -eq 1 ]; then
   exit 0
 fi
 
-require_cmd curl
-require_cmd tar
-require_cmd node
-require_cmd pnpm
-require_cmd go
-require_cmd systemctl
-require_cmd useradd
-require_cmd groupadd
-require_cmd install
+ensure_systemd_deps
 
 NODE_BIN="$(command -v node)"
 NOLOGIN_BIN="/usr/sbin/nologin"
@@ -408,7 +675,6 @@ CONFIG_FILE="${CONFIG_DIR}/master.toml"
 ENV_FILE="${CONFIG_DIR}/panel.env"
 if [ ! -f "$CONFIG_FILE" ]; then
   cat > "$CONFIG_FILE" <<TOML
-# Generated by XekiPanel installer for systemd deployment.
 [server]
 host = "0.0.0.0"
 port = ${PORT}

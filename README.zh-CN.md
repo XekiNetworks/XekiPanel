@@ -72,7 +72,10 @@ curl -fsSL https://raw.githubusercontent.com/XekiNetworks/XekiPanel/main/scripts
 - `--install-dir /opt/xekipanel` — 部署/源码目录，也是自动下载源码归档的位置。
 - `--data-dir /var/lib/xekipanel` — systemd 模式的 SQLite 数据目录。
 - `--ref main` — 要下载的分支或标签归档。
+- `-y, --yes` — 自动安装缺失的 Docker/Compose（Docker 模式）或 Node.js ≥ 22.12、pnpm、Go ≥ 1.26、curl/tar 与系统工具（systemd 模式），不再询问。
 - `--dry-run` — 仅预览将执行的操作，不修改系统。
+
+Docker 模式缺少 Docker（或 Compose 插件），或 systemd 模式缺少/版本过低的构建环境时，安装脚本会列出缺失项并询问是否自动安装；非交互环境请传入 `--yes`（或设置 `XEKIPANEL_AUTO_INSTALL=1`）。
 
 安装脚本可重复执行以调整配置并重新构建已有部署：Docker 模式会保留 `deploy/.env` 中已有的值（仅显式传入的选项覆盖）；systemd 模式会保留已有的 `/etc/xekipanel-panel/master.toml`。在本地源码仓库中也可以直接执行 `sudo bash scripts/install-panel.sh` 或传入 `--source-dir .` 使用本地源码而不下载归档。
 
