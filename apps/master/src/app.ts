@@ -183,18 +183,21 @@ export async function createApp(config: MasterConfig): Promise<BuiltApp> {
     if (!user) {
       return reply.code(401).send({ error: { code: 'unauthorized', message: '未登录或登录已过期' } });
     }
-    const pathname = request.url.split('?')[0] ?? '/';
+    // Authorize against the canonical route pattern, never the raw request URL: Fastify matches routes
+    // after percent-decoding (e.g. /api/%75sers -> /api/users) while request.url keeps the encoded form.
+    const routeUrl = (request as unknown as { routeOptions?: { url?: string } }).routeOptions?.url ?? '';
     if (user.role !== 'admin') {
       const adminOnly =
-        pathname.startsWith('/api/users') ||
-        pathname.startsWith('/api/audit-logs') ||
-        pathname.startsWith('/api/alerts/channels');
-      if (adminOnly) {
+        routeUrl.startsWith('/api/users') ||
+        routeUrl.startsWith('/api/audit-logs') ||
+        routeUrl.startsWith('/api/alerts/channels');
+      // Unknown route context is fail-closed for non-admins.
+      if (adminOnly || routeUrl === '') {
         return reply.code(403).send({ error: { code: 'permission_denied', message: '权限不足' } });
       }
       if (user.role === 'viewer') {
         const method = request.method.toUpperCase();
-        const selfService = pathname.startsWith('/api/auth/2fa');
+        const selfService = routeUrl.startsWith('/api/auth/2fa');
         if (method !== 'GET' && method !== 'HEAD' && !selfService) {
           return reply.code(403).send({ error: { code: 'permission_denied', message: '只读账户不能执行此操作' } });
         }

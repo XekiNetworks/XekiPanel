@@ -112,6 +112,53 @@ describe('Phase 4 auth, RBAC, 2FA and audit logs', () => {
     expect((await apiJson(h.baseUrl, '/api/alerts/status', { token: operatorToken })).status).toBe(200);
     expect((await apiJson(h.baseUrl, '/api/alerts/rules', { token: viewerToken })).status).toBe(200);
 
+    // Percent-encoded paths must not bypass RBAC: Fastify decodes them for routing, so authorization has
+    // to use the canonical route pattern rather than request.url.
+    const encodedCreateAdmin = await apiJson(h.baseUrl, '/api/%75sers', {
+      method: 'POST',
+      token: operatorToken,
+      body: { username: 'escalated1', password: 'EscalatedPass123', role: 'admin' },
+    });
+    expect(encodedCreateAdmin.status).toBe(403);
+    expect(encodedCreateAdmin.body).toMatchObject({ error: { code: 'permission_denied' } });
+    expect((await login('escalated1', 'EscalatedPass123')).status).toBe(401);
+
+    for (const [method, path, token, body] of [
+      ['PATCH', `/%61pi/users/${viewerId}`, operatorToken, { role: 'admin' }],
+      ['PATCH', `/api/%75sers/${viewerId}`, operatorToken, { role: 'admin' }],
+      ['DELETE', `/api/%75sers/${viewerId}`, operatorToken, undefined],
+      ['GET', '/api/%61udit-logs', operatorToken, undefined],
+      ['GET', '/api/%61udit-logs', viewerToken, undefined],
+      ['GET', '/api/alerts/%63hannels', operatorToken, undefined],
+      ['GET', '/api/alerts/%63hannels', viewerToken, undefined],
+      ['GET', '/api/%75sers', viewerToken, undefined],
+    ] as const) {
+      const response = await apiJson(h.baseUrl, path, { method, token, ...(body ? { body } : {}) });
+      expect(response.status, `${method} ${path}`).toBe(403);
+      expect(response.body).toMatchObject({ error: { code: 'permission_denied' } });
+    }
+    // The role change must not have landed.
+    const usersAfter = await apiJson<{ users: Array<{ id: string; role: string }> }>(h.baseUrl, '/api/users', {
+      token: adminToken,
+    });
+    expect(usersAfter.body.users.find((u) => u.id === viewerId)?.role).toBe('viewer');
+
+    // Encoded routes still resolve for allowed actors (viewer self-service 2FA, admin-only routes for admin).
+    const encodedViewer2fa = await apiJson(h.baseUrl, '/api/auth/2fa/%73etup', {
+      method: 'POST',
+      token: viewerToken,
+      body: {},
+    });
+    expect(encodedViewer2fa.status).toBe(200);
+    expect((await apiJson(h.baseUrl, '/api/%61udit-logs', { token: adminToken })).status).toBe(200);
+    expect(
+      (await apiJson(h.baseUrl, '/api/alerts/%73ilences', {
+        method: 'POST',
+        token: viewerToken,
+        body: { name: 'viewer-encoded', startsAt: Date.now() - 60_000, endsAt: Date.now() + 60_000 },
+      })).status,
+    ).toBe(403);
+
     const now = Date.now();
     const silenceBody = { name: 'op-window', startsAt: now - 60_000, endsAt: now + 60_000 };
     const viewerWrite = await apiJson(h.baseUrl, '/api/alerts/silences', {
