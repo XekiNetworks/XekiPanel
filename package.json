@@ -1,0 +1,25 @@
+{
+  "name": "xekipanel",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "packageManager": "pnpm@12.28.0",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "pnpm build:protocol && pnpm --filter @xekipanel/master build && pnpm --filter @xekipanel/web build",
+    "build:protocol": "pnpm --filter @xekipanel/protocol build",
+    "build:agent": "bash scripts/build-agent.sh",
+    "build:all": "pnpm build:protocol && pnpm --filter @xekipanel/master build && pnpm --filter @xekipanel/web build && bash scripts/build-agent.sh",
+    "dev": "bash scripts/dev.sh",
+    "dev:master": "pnpm --filter @xekipanel/master dev",
+    "dev:web": "pnpm --filter @xekipanel/web dev",
+    "admin:create": "pnpm --filter @xekipanel/master admin:create",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm build:protocol && pnpm --filter @xekipanel/protocol test && pnpm --filter @xekipanel/master test && pnpm test:agent",
+    "test:agent": "cd apps/agent && go test ./...",
+    "e2e": "node scripts/e2e-smoke.mjs",
+    "verify": "pnpm typecheck && pnpm test && pnpm build && bash scripts/build-agent.sh"
+  }
+}

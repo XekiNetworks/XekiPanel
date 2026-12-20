@@ -1,0 +1,66 @@
+# XekiPanel master configuration.
+# Relative paths are resolved against the directory containing this file.
+
+[server]
+host = "0.0.0.0"
+port = 8080
+# Public URL used in install commands. Leave empty to derive from the request Host.
+public_url = ""
+web_dir = "../apps/web/dist"
+trust_proxy = false
+cors_origins = []
+
+[security]
+# Leave empty to auto-generate and persist a secret in SQLite. Override with XEKIPANEL_MASTER_JWT_SECRET.
+jwt_secret = ""
+token_ttl_hours = 12
+login_rate_limit_max = 10
+login_rate_limit_window_minutes = 5
+
+[database]
+driver = "sqlite"
+path = "../data/xekipanel.db"
+
+[telemetry]
+persist_interval_ms = 5000
+raw_hot_window_minutes = 15
+rollup_bucket_minutes = 5
+rollup_retention_days = 30
+maintenance_interval_seconds = 60
+max_history_points = 240
+
+[registration]
+token_ttl_minutes = 30
+
+[agent]
+binary_dir = "../apps/master/agent-dist"
+
+[tasks]
+scheduler_interval_seconds = 15
+execution_history_limit = 200
+
+[apps]
+# App catalog source: "remote" fetches the single JSON catalog from remote_url; "local" reads local_path.
+# Local development can switch to "local" (or set XEKIPANEL_APPS_SOURCE=local).
+source = "remote"
+remote_url = "https://raw.githubusercontent.com/xekipanel/xekipanel/main/catalog/apps.json"
+local_path = "../catalog/apps.json"
+timeout_seconds = 10
+cache_ttl_seconds = 300
+
+[certificates]
+# ACME directory; use the staging URL while testing: https://acme-staging-v02.api.letsencrypt.org/directory
+directory_url = "https://acme-v02.api.letsencrypt.org/directory"
+email = ""
+renew_before_days = 30
+check_interval_hours = 12
+propagation_timeout_seconds = 120
+propagation_poll_seconds = 5
+
+[alerts]
+# Alerting is disabled by default.
+enabled = false
+evaluation_interval_seconds = 5
+
+[log]
+level = "info"

@@ -1,0 +1,44 @@
+# Container configuration for XekiPanel (paths are relative to /app/config).
+
+[server]
+host = "0.0.0.0"
+port = 8080
+# Set XEKIPANEL_MASTER_PUBLIC_URL in docker-compose/.env when serving behind a domain or reverse proxy.
+public_url = ""
+web_dir = "../web"
+trust_proxy = false
+cors_origins = []
+
+[security]
+jwt_secret = ""
+token_ttl_hours = 12
+login_rate_limit_max = 10
+login_rate_limit_window_minutes = 5
+
+[database]
+driver = "sqlite"
+path = "../data/xekipanel.db"
+
+[telemetry]
+persist_interval_ms = 5000
+raw_hot_window_minutes = 15
+rollup_bucket_minutes = 5
+rollup_retention_days = 30
+maintenance_interval_seconds = 60
+max_history_points = 240
+
+[registration]
+token_ttl_minutes = 30
+
+[agent]
+binary_dir = "../agent-dist"
+
+[tasks]
+scheduler_interval_seconds = 15
+execution_history_limit = 200
+
+[alerts]
+enabled = false
+
+[log]
+level = "info"
