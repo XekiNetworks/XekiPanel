@@ -18,6 +18,7 @@ XekiPanel is a self-hosted, distributed Linux server operations panel. Deploy on
 - **Alerts** — disabled by default; threshold rules, durations, silences, events, Webhook (HMAC), DingTalk, Feishu, WeCom and email channels.
 - **Backups & batch ops** — S3-compatible repositories for node directory archives; multi-node shell execution and file distribution (≤ 5 MB).
 - **Agent lifecycle** — remote hot update with SHA-256 verification, plus standalone panel/Agent uninstall scripts.
+- **Services (OpenRC)** — manage existing OpenRC services (status, start/stop/restart, runlevels) and define custom daemons hosted as `xekipanel-*` OpenRC services with optional auto-restart and per-service logs.
 
 ## Quick Start
 
@@ -106,10 +107,10 @@ docker compose up -d --build
 In the Web UI, click **Add Node** on the dashboard to generate a one-time installation command:
 
 ```bash
-curl -fsSL 'https://panel.example.com/install.sh?token=<one-time-token>' | sudo bash
+curl -fsSL 'https://panel.example.com/install.sh?token=<one-time-token>' | sudo sh
 ```
 
-The installer downloads the binary for the detected architecture, verifies its SHA-256 checksum, installs `/usr/local/bin/xekipanel-agent`, writes `/etc/xekipanel/agent.toml` (`0600`) and registers the `xekipanel-agent.service` systemd unit. After registration, the one-time token is cleared from the config and the node credentials are stored in `/var/lib/xekipanel-agent/credentials.toml` (`0600`).
+The installer downloads the binary for the detected architecture, verifies its SHA-256 checksum, installs `/usr/local/bin/xekipanel-agent`, writes `/etc/xekipanel/agent.toml` (`0600`) and registers the agent with the node's init system — the `xekipanel-agent.service` systemd unit, or `/etc/init.d/xekipanel-agent` on OpenRC systems (such as Alpine), logging to `/var/log/xekipanel-agent.log`. On systems without sudo, run the command directly from a root shell. After registration, the one-time token is cleared from the config and the node credentials are stored in `/var/lib/xekipanel-agent/credentials.toml` (`0600`).
 
 > Set `server.public_url` in `config/master.toml` (or `XEKIPANEL_MASTER_PUBLIC_URL`) to the HTTPS address reachable by browsers and managed nodes. In production, put a TLS reverse proxy in front of Master and forward `/socket.io/` with WebSocket upgrade support.
 
@@ -246,6 +247,10 @@ enabled = true
 config_path = "/etc/ssh/sshd_config"
 dropin_dir = "/etc/ssh/sshd_config.d"
 
+[services]
+enabled = true
+command_timeout_seconds = 60
+
 [log]
 level = "info"
 
@@ -282,7 +287,7 @@ sudo bash scripts/uninstall-panel.sh
 sudo bash scripts/uninstall-panel.sh --purge --install-dir /opt/xekipanel --data-dir /var/lib/xekipanel
 
 # Uninstall an Agent (also cleans Docker resources created by it; use --keep-containers to keep them)
-sudo bash scripts/uninstall-agent.sh
+sudo sh scripts/uninstall-agent.sh
 
 # Preview without changing the system
 bash scripts/uninstall-panel.sh --dry-run --purge

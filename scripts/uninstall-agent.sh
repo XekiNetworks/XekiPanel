@@ -1,11 +1,14 @@
-#!/usr/bin/env bash
-set -euo pipefail
+#!/bin/sh
+set -eu
 
 # Standalone XekiPanel Agent uninstaller.
-# Removes the systemd service, binary, configuration/data directories and, unless --keep-containers
-# is given, Docker containers/volumes created by the agent (web runtime, databases, compose apps).
+# Removes the systemd unit or OpenRC service (whichever is installed), binary,
+# configuration/data directories and, unless --keep-containers is given, Docker
+# containers/volumes created by the agent (web runtime, databases, compose apps).
 
 UNIT="${XEKIPANEL_AGENT_UNIT:-xekipanel-agent.service}"
+INIT_SCRIPT="${XEKIPANEL_AGENT_INIT_SCRIPT:-/etc/init.d/xekipanel-agent}"
+LOG_FILE="${XEKIPANEL_AGENT_LOG_FILE:-/var/log/xekipanel-agent.log}"
 BIN="${XEKIPANEL_AGENT_BIN:-/usr/local/bin/xekipanel-agent}"
 CONFIG_DIR="${XEKIPANEL_AGENT_CONFIG_DIR:-/etc/xekipanel}"
 DATA_DIR="${XEKIPANEL_AGENT_DATA_DIR:-/var/lib/xekipanel-agent}"
@@ -21,11 +24,14 @@ Options:
   --data-dir DIR      Agent data directory (default: /var/lib/xekipanel-agent)
   --config-dir DIR    Agent config directory (default: /etc/xekipanel)
   --unit NAME         systemd unit name (default: xekipanel-agent.service)
+  --init-script FILE  OpenRC init script (default: /etc/init.d/xekipanel-agent)
+  --log-file FILE     Agent log file (default: /var/log/xekipanel-agent.log)
   --dry-run           Print actions without modifying the system
   -h, --help          Show this help
 
-Environment overrides: XEKIPANEL_AGENT_UNIT, XEKIPANEL_AGENT_BIN,
-XEKIPANEL_AGENT_CONFIG_DIR, XEKIPANEL_AGENT_DATA_DIR.
+Environment overrides: XEKIPANEL_AGENT_UNIT, XEKIPANEL_AGENT_INIT_SCRIPT,
+XEKIPANEL_AGENT_LOG_FILE, XEKIPANEL_AGENT_BIN, XEKIPANEL_AGENT_CONFIG_DIR,
+XEKIPANEL_AGENT_DATA_DIR.
 USAGE
 }
 
@@ -35,6 +41,8 @@ while [ "$#" -gt 0 ]; do
     --data-dir) DATA_DIR="${2:?missing value for --data-dir}"; shift 2 ;;
     --config-dir) CONFIG_DIR="${2:?missing value for --config-dir}"; shift 2 ;;
     --unit) UNIT="${2:?missing value for --unit}"; shift 2 ;;
+    --init-script) INIT_SCRIPT="${2:?missing value for --init-script}"; shift 2 ;;
+    --log-file) LOG_FILE="${2:?missing value for --log-file}"; shift 2 ;;
     --dry-run) DRY_RUN=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "error: unknown option: $1" >&2; usage >&2; exit 1 ;;
@@ -42,22 +50,22 @@ while [ "$#" -gt 0 ]; do
 done
 
 if [ "$DRY_RUN" -eq 0 ] && [ "$(id -u)" -ne 0 ]; then
-  echo "error: run the uninstaller as root (sudo bash $0, or curl ... | sudo bash)" >&2
+  echo "error: run the uninstaller as root (sudo sh $0, or curl ... | sudo sh)" >&2
   exit 1
 fi
 
 assert_safe_dir() {
-  local dir="$1"
-  local label="$2"
-  local clean="${dir%/}"
-  case "$clean" in
+  asd_dir="$1"
+  asd_label="$2"
+  asd_clean="${asd_dir%/}"
+  case "$asd_clean" in
     ""|"/"|"/bin"|"/boot"|"/dev"|"/etc"|"/home"|"/lib"|"/lib64"|"/opt"|"/proc"|"/root"|"/run"|"/sbin"|"/sys"|"/tmp"|"/usr"|"/var"|"/var/lib"|"/usr/local")
-      echo "error: refusing to use unsafe $label path: $dir" >&2
+      echo "error: refusing to use unsafe $asd_label path: $asd_dir" >&2
       exit 1
       ;;
   esac
-  if [ -z "$clean" ]; then
-    echo "error: invalid $label path" >&2
+  if [ -z "$asd_clean" ]; then
+    echo "error: invalid $asd_label path" >&2
     exit 1
   fi
 }
@@ -67,7 +75,7 @@ assert_safe_dir "$DATA_DIR" "data"
 run() {
   if [ "$DRY_RUN" -eq 1 ]; then
     printf '[dry-run]'
-    printf ' %q' "$@"
+    printf ' %s' "$@"
     printf '\n'
   else
     "$@"
@@ -77,27 +85,48 @@ run() {
 run_quiet() {
   if [ "$DRY_RUN" -eq 1 ]; then
     printf '[dry-run]'
-    printf ' %q' "$@"
+    printf ' %s' "$@"
     printf '\n'
   else
     "$@" >/dev/null 2>&1
   fi
 }
 
-# 1. Stop and remove the systemd service.
-if command -v systemctl >/dev/null 2>&1; then
+remove_openrc_service() {
+  svc_name="$1"
+  init_file="$2"
+  if command -v rc-service >/dev/null 2>&1; then
+    run_quiet rc-service "$svc_name" stop || true
+  fi
+  if command -v rc-update >/dev/null 2>&1; then
+    for level in sysinit boot default nonetwork single shutdown; do
+      run_quiet rc-update delete "$svc_name" "$level" || true
+    done
+  fi
+  run rm -f "$init_file"
+}
+
+# 1. Stop and remove the systemd unit and/or OpenRC service (whichever exists).
+if [ -f "/etc/systemd/system/$UNIT" ] && command -v systemctl >/dev/null 2>&1; then
   run_quiet systemctl disable --now "$UNIT" || true
-fi
-if [ -f "/etc/systemd/system/$UNIT" ]; then
   run rm -f "/etc/systemd/system/$UNIT"
-fi
-if command -v systemctl >/dev/null 2>&1; then
   run_quiet systemctl daemon-reload || true
 fi
+if [ -f "$INIT_SCRIPT" ]; then
+  remove_openrc_service "$(basename "$INIT_SCRIPT")" "$INIT_SCRIPT"
+fi
+for init_file in /etc/init.d/xekipanel-*; do
+  [ -e "$init_file" ] || continue
+  [ "$init_file" = "$INIT_SCRIPT" ] && continue
+  if grep -q 'xekipanel-managed:' "$init_file" 2>/dev/null; then
+    remove_openrc_service "$(basename "$init_file")" "$init_file"
+  fi
+done
 if [ "$DRY_RUN" -eq 0 ]; then
-  # Fallback for systems without systemd or a manually started agent.
+  # Fallback for systems without systemd/OpenRC or a manually started agent.
   pkill -TERM -x xekipanel-agent >/dev/null 2>&1 || true
 fi
+run rm -f "$LOG_FILE"
 
 # 2. Clean up Docker resources created by the agent unless explicitly kept.
 if [ "$KEEP_CONTAINERS" -eq 0 ]; then

@@ -84,6 +84,11 @@ export const router = createRouter({
           component: () => import('@/views/SecurityView.vue'),
         },
         {
+          path: 'nodes/:nodeId/services',
+          name: 'node-services',
+          component: () => import('@/views/ServicesView.vue'),
+        },
+        {
           path: 'nodes/:nodeId/backups',
           name: 'node-backups',
           component: () => import('@/views/BackupsView.vue'),

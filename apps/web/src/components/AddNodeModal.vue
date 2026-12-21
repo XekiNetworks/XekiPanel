@@ -185,7 +185,7 @@ async function copyCommand() {
         <pre class="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-[4px] border border-[var(--app-line)] bg-[var(--app-panel-2)] p-3 font-mono text-[11.5px] leading-relaxed text-[var(--app-text)]">{{ result.installCommand }}</pre>
         <div class="flex items-center gap-2 text-[11px] text-[var(--app-text-3)]">
           <UIcon name="i-lucide-circle-check" class="size-3.5 text-[var(--app-accent)]" />
-          <span>一次性令牌，安装后自动注册为节点并启动 systemd 服务</span>
+          <span>一次性令牌，安装后自动注册为节点并启动 Agent 服务（systemd 或 OpenRC）</span>
         </div>
       </div>
     </template>

@@ -64,6 +64,14 @@ import type {
   SshStatus,
   SshHardening,
   SshApplyResult,
+  ServicesOverview,
+  ServiceActionRequest,
+  ServiceActionResult,
+  ServiceRunlevelsRequest,
+  ServiceRunlevelsResult,
+  CustomServiceDefinition,
+  CustomServiceResult,
+  CustomServiceLogs,
   BatchExecuteRequest,
   BatchDistributeRequest,
   BatchExecuteResult,
@@ -713,6 +721,53 @@ export const api = {
   },
   applySsh(nodeId: string, input: SshHardening) {
     return apiRequest<SshApplyResult>(`${nodeBase(nodeId)}/ssh`, { method: 'POST', body: input, timeoutMs: 60_000 });
+  },
+
+  // Services (OpenRC)
+  listServices(nodeId: string) {
+    return apiRequest<ServicesOverview>(`${nodeBase(nodeId)}/services`, { timeoutMs: 100_000 });
+  },
+  serviceAction(nodeId: string, input: ServiceActionRequest) {
+    return apiRequest<ServiceActionResult>(`${nodeBase(nodeId)}/services/action`, {
+      method: 'POST',
+      body: input,
+      timeoutMs: 170_000,
+    });
+  },
+  setServiceRunlevels(nodeId: string, input: ServiceRunlevelsRequest) {
+    return apiRequest<ServiceRunlevelsResult>(`${nodeBase(nodeId)}/services/runlevels`, {
+      method: 'PUT',
+      body: input,
+      timeoutMs: 170_000,
+    });
+  },
+  createCustomService(nodeId: string, definition: CustomServiceDefinition) {
+    return apiRequest<CustomServiceResult>(`${nodeBase(nodeId)}/services/custom`, {
+      method: 'POST',
+      body: { definition },
+      timeoutMs: 170_000,
+    });
+  },
+  getCustomService(nodeId: string, name: string) {
+    return apiRequest<CustomServiceResult>(`${nodeBase(nodeId)}/services/custom/${enc(name)}`, { timeoutMs: 100_000 });
+  },
+  updateCustomService(nodeId: string, name: string, definition: CustomServiceDefinition) {
+    return apiRequest<CustomServiceResult>(`${nodeBase(nodeId)}/services/custom/${enc(name)}`, {
+      method: 'PUT',
+      body: { definition },
+      timeoutMs: 170_000,
+    });
+  },
+  deleteCustomService(nodeId: string, name: string) {
+    return apiRequest<{ ok: true }>(`${nodeBase(nodeId)}/services/custom/${enc(name)}`, {
+      method: 'DELETE',
+      timeoutMs: 170_000,
+    });
+  },
+  getCustomServiceLogs(nodeId: string, name: string, lines = 200) {
+    return apiRequest<CustomServiceLogs>(`${nodeBase(nodeId)}/services/custom/${enc(name)}/logs?lines=${lines}`, {
+      timeoutMs: 100_000,
+    });
   },
 
   // Batch

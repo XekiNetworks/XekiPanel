@@ -44,8 +44,8 @@ export function registerNodeRoutes(app: FastifyInstance, deps: NodeRouteDeps): v
       token: issued.token,
       expiresAt: issued.expiresAt,
       installScriptUrl,
-      installCommand: `curl -fsSL ${shellSingleQuote(installScriptUrl)} | sudo bash`,
-      uninstallCommand: `curl -fsSL ${shellSingleQuote(`${baseUrl}/uninstall.sh`)} | sudo bash`,
+      installCommand: `curl -fsSL ${shellSingleQuote(installScriptUrl)} | sudo sh`,
+      uninstallCommand: `curl -fsSL ${shellSingleQuote(`${baseUrl}/uninstall.sh`)} | sudo sh`,
     };
     return response;
   });

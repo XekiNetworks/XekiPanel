@@ -109,11 +109,15 @@ describe('master HTTP + Socket.IO integration', () => {
     const scriptResponse = await fetch(registration.installScriptUrl);
     expect(scriptResponse.status).toBe(200);
     const script = await scriptResponse.text();
-    expect(script).toContain('set -euo pipefail');
+    expect(script).toContain('set -eu');
     expect(script).toContain(`MASTER_URL='${h.baseUrl}'`);
     expect(script).toContain(`REGISTRATION_TOKEN='${registration.token}'`);
     expect(script).toContain('sha256sum');
     expect(script).toContain('systemctl enable xekipanel-agent.service');
+    expect(script).toContain('/etc/init.d/xekipanel-agent');
+    expect(script).toContain('rc-update add xekipanel-agent default');
+    expect(script).toContain('rc-service xekipanel-agent restart');
+    expect(script).toContain('[services]');
     expect(script).toContain('x86_64|amd64) ARCH="amd64"');
     expect(script).toContain('aarch64|arm64) ARCH="arm64"');
     expect(script).toContain('insecure_skip_verify = false');
@@ -123,6 +127,8 @@ describe('master HTTP + Socket.IO integration', () => {
     expect(uninstallResponse.status).toBe(200);
     const uninstallScript = await uninstallResponse.text();
     expect(uninstallScript).toContain('systemctl disable --now xekipanel-agent.service');
+    expect(uninstallScript).toContain('/etc/init.d/xekipanel-agent');
+    expect(uninstallScript).toContain('rc-update delete');
     expect(uninstallScript).toContain('xekipanel-web');
     expect(uninstallScript).toContain('xekipanel-db-');
 

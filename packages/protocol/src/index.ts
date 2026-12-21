@@ -10,5 +10,6 @@ export * from './apps.js';
 export * from './admin.js';
 export * from './alerts.js';
 export * from './security.js';
+export * from './services.js';
 export * from './batch.js';
 export * from './backups.js';

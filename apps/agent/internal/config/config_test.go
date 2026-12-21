@@ -125,6 +125,25 @@ func TestLoadRejectsInvalidConfig(t *testing.T) {
 	}
 }
 
+func TestServicesDefaultsAndValidation(t *testing.T) {
+	dir := t.TempDir()
+	dataDir := filepath.Join(dir, "state")
+	path := writeConfig(t, dir, baseConfig(dataDir, "token-value-123456"))
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if !cfg.Services.Enabled || cfg.Services.CommandTimeoutSecs != 60 {
+		t.Fatalf("unexpected services defaults: %+v", cfg.Services)
+	}
+
+	bad := baseConfig(dataDir, "token-value-123456") + "\n[services]\nenabled = true\ncommand_timeout_seconds = 999\n"
+	badPath := writeConfig(t, t.TempDir(), bad)
+	if _, err := Load(badPath); err == nil {
+		t.Fatalf("expected failure for out-of-range services timeout")
+	}
+}
+
 func TestLoadRejectsMalformedTOML(t *testing.T) {
 	path := writeConfig(t, t.TempDir(), "[server\nurl = ")
 	if _, err := Load(path); err == nil {

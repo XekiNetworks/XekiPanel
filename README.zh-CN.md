@@ -18,6 +18,7 @@ XekiPanel 是一个自托管的分布式 Linux 服务器运维面板。部署一
 - **告警** — 默认关闭；支持阈值、持续秒数、静默窗口、事件，Webhook（HMAC）、钉钉、飞书、企业微信与邮件渠道。
 - **备份与批量操作** — S3 兼容存储库归档节点目录；多节点批量执行与文件分发（≤ 5 MB）。
 - **Agent 生命周期** — 带 SHA-256 校验的远程热更新，以及面板/Agent 独立卸载脚本。
+- **守护服务（OpenRC）** — 管理现有 OpenRC 服务（状态、启停/重启、运行级别），并可定义自定义守护进程生成 `xekipanel-*` OpenRC 服务托管，支持自动重启与独立日志。
 
 ## 快速开始
 
@@ -106,10 +107,10 @@ docker compose up -d --build
 在 Web UI 的节点总览点击 **添加节点**，生成一次性安装命令：
 
 ```bash
-curl -fsSL 'https://panel.example.com/install.sh?token=<one-time-token>' | sudo bash
+curl -fsSL 'https://panel.example.com/install.sh?token=<one-time-token>' | sudo sh
 ```
 
-安装脚本会识别架构并下载二进制、校验 SHA-256、安装 `/usr/local/bin/xekipanel-agent`、写入 `/etc/xekipanel/agent.toml`（`0600`）并注册 `xekipanel-agent.service` systemd 服务。注册完成后一次性令牌会从配置中清除，节点凭证保存在 `/var/lib/xekipanel-agent/credentials.toml`（`0600`）。
+安装脚本会识别架构并下载二进制、校验 SHA-256、安装 `/usr/local/bin/xekipanel-agent`、写入 `/etc/xekipanel/agent.toml`（`0600`），并按节点初始化系统注册 Agent：systemd 主机注册 `xekipanel-agent.service`，OpenRC 主机（如 Alpine）注册 `/etc/init.d/xekipanel-agent`，日志写入 `/var/log/xekipanel-agent.log`。没有 sudo 的环境可在 root shell 中直接执行上述命令。注册完成后一次性令牌会从配置中清除，节点凭证保存在 `/var/lib/xekipanel-agent/credentials.toml`（`0600`）。
 
 > 请将 `config/master.toml` 的 `server.public_url`（或 `XEKIPANEL_MASTER_PUBLIC_URL`）设置为浏览器与被管节点都能访问的 HTTPS 地址。生产环境建议在 Master 前置 TLS 反向代理，并为 `/socket.io/` 转发 WebSocket Upgrade 与长连接超时。
 
@@ -246,6 +247,10 @@ enabled = true
 config_path = "/etc/ssh/sshd_config"
 dropin_dir = "/etc/ssh/sshd_config.d"
 
+[services]
+enabled = true
+command_timeout_seconds = 60
+
 [log]
 level = "info"
 
@@ -282,7 +287,7 @@ sudo bash scripts/uninstall-panel.sh
 sudo bash scripts/uninstall-panel.sh --purge --install-dir /opt/xekipanel --data-dir /var/lib/xekipanel
 
 # 卸载 Agent（同时清理其创建的 Docker 资源；--keep-containers 可保留）
-sudo bash scripts/uninstall-agent.sh
+sudo sh scripts/uninstall-agent.sh
 
 # 仅预览操作，不修改系统
 bash scripts/uninstall-panel.sh --dry-run --purge

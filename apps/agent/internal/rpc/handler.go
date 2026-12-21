@@ -11,6 +11,7 @@ import (
 	"github.com/xekipanel/xekipanel/agent/internal/docker"
 	"github.com/xekipanel/xekipanel/agent/internal/files"
 	"github.com/xekipanel/xekipanel/agent/internal/security"
+	"github.com/xekipanel/xekipanel/agent/internal/services"
 	"github.com/xekipanel/xekipanel/agent/internal/sites"
 	"github.com/xekipanel/xekipanel/agent/internal/tasks"
 	"github.com/xekipanel/xekipanel/agent/internal/update"
@@ -30,6 +31,7 @@ type Deps struct {
 	Sites     *sites.Manager
 	Databases *dbms.Manager
 	Security  *security.Manager
+	Services  *services.Manager
 	Updates   *update.Manager
 }
 
@@ -45,6 +47,7 @@ type Handler struct {
 	sites     *sites.Manager
 	databases *dbms.Manager
 	security  *security.Manager
+	services  *services.Manager
 	updates   *update.Manager
 }
 
@@ -60,6 +63,7 @@ func NewHandler(deps ...Deps) *Handler {
 		handler.sites = deps[0].Sites
 		handler.databases = deps[0].Databases
 		handler.security = deps[0].Security
+		handler.services = deps[0].Services
 		handler.updates = deps[0].Updates
 	}
 	return handler

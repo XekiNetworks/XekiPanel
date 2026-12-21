@@ -25,6 +25,7 @@ import (
 	agentpty "github.com/xekipanel/xekipanel/agent/internal/pty"
 	"github.com/xekipanel/xekipanel/agent/internal/rpc"
 	agentsecurity "github.com/xekipanel/xekipanel/agent/internal/security"
+	agentservices "github.com/xekipanel/xekipanel/agent/internal/services"
 	agentsites "github.com/xekipanel/xekipanel/agent/internal/sites"
 	agenttasks "github.com/xekipanel/xekipanel/agent/internal/tasks"
 	agentupdate "github.com/xekipanel/xekipanel/agent/internal/update"
@@ -112,6 +113,7 @@ func New(cfg *config.Config, version string, logger *slog.Logger) (*Agent, error
 		Sites:     agentsites.NewManager(cfg.Sites, cfg.Docker.Socket, logger),
 		Databases: a.dbmsManager,
 		Security:  agentsecurity.NewManager(cfg.SSH, logger),
+		Services:  agentservices.NewManager(cfg.Services, cfg.Agent.DataDir, logger),
 		Updates:   agentupdate.NewManager(version),
 	})
 	// Warm the collectors so the very first telemetry frame already carries a real CPU delta.

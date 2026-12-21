@@ -41,6 +41,7 @@ const nodeNav: NavItem[] = [
   { label: '网站', icon: 'i-lucide-globe', route: 'node-sites' },
   { label: '数据库', icon: 'i-lucide-database', route: 'node-databases' },
   { label: '防火墙', icon: 'i-lucide-shield', route: 'node-firewall' },
+  { label: '守护服务', icon: 'i-lucide-cog', route: 'node-services' },
   { label: '备份', icon: 'i-lucide-archive', route: 'node-backups' },
 ];
 </script>

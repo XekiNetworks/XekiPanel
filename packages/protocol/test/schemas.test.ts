@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   AgentAuthSchema,
   CreateRegistrationTokenSchema,
+  CustomServiceDefinitionSchema,
   PtyInputSchema,
   RegisterAckSchema,
+  ServiceRunlevelsRequestSchema,
+  ServicesOverviewSchema,
   TelemetryMetricsSchema,
 } from '../src/index.js';
 
@@ -73,5 +76,51 @@ describe('protocol schemas', () => {
   it('applies defaults when creating a registration token', () => {
     const parsed = CreateRegistrationTokenSchema.parse({});
     expect(parsed).toEqual({ name: '', group: '', region: '', tags: [] });
+  });
+
+  it('validates service overviews and runlevel requests', () => {
+    const overview = {
+      backend: 'openrc',
+      available: true,
+      reason: '',
+      superviseDaemon: true,
+      services: [
+        {
+          name: 'xekipanel-worker',
+          description: 'worker',
+          status: 'started',
+          source: 'custom',
+          runlevels: ['default'],
+          customName: 'worker',
+        },
+      ],
+      total: 1,
+    };
+    expect(ServicesOverviewSchema.safeParse(overview).success).toBe(true);
+    expect(ServicesOverviewSchema.safeParse({ ...overview, backend: 'systemd' }).success).toBe(false);
+    expect(ServiceRunlevelsRequestSchema.safeParse({ name: 'nginx', runlevels: ['boot', 'default'] }).success).toBe(true);
+    expect(ServiceRunlevelsRequestSchema.safeParse({ name: 'nginx', runlevels: ['sysinit'] }).success).toBe(false);
+    expect(ServiceRunlevelsRequestSchema.safeParse({ name: '../etc/passwd', runlevels: [] }).success).toBe(false);
+  });
+
+  it('validates custom service definitions', () => {
+    const definition = {
+      name: 'worker-1',
+      description: 'demo',
+      command: '/usr/bin/demo',
+      args: ['--port', '8080'],
+      workingDirectory: '/srv/demo',
+      user: 'root',
+      environment: { APP_ENV: 'prod' },
+      autoRestart: true,
+      restartDelaySeconds: 3,
+    };
+    expect(CustomServiceDefinitionSchema.safeParse(definition).success).toBe(true);
+    expect(CustomServiceDefinitionSchema.safeParse({ ...definition, name: 'Worker' }).success).toBe(false);
+    expect(CustomServiceDefinitionSchema.safeParse({ ...definition, name: 'worker-' }).success).toBe(false);
+    expect(CustomServiceDefinitionSchema.safeParse({ ...definition, command: 'demo' }).success).toBe(false);
+    expect(CustomServiceDefinitionSchema.safeParse({ ...definition, workingDirectory: 'relative' }).success).toBe(false);
+    expect(CustomServiceDefinitionSchema.safeParse({ ...definition, restartDelaySeconds: 3600 }).success).toBe(false);
+    expect(CustomServiceDefinitionSchema.safeParse({ ...definition, environment: { 'BAD-KEY': 'x' } }).success).toBe(false);
   });
 });

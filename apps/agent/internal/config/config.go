@@ -73,6 +73,11 @@ type SSHConfig struct {
 	DropinDir  string `toml:"dropin_dir"`
 }
 
+type ServicesConfig struct {
+	Enabled            bool `toml:"enabled"`
+	CommandTimeoutSecs int  `toml:"command_timeout_seconds"`
+}
+
 type FileConfig struct {
 	Server    ServerConfig    `toml:"server"`
 	Agent     AgentOptions    `toml:"agent"`
@@ -82,6 +87,7 @@ type FileConfig struct {
 	Sites     SitesConfig     `toml:"sites"`
 	Databases DatabasesConfig `toml:"databases"`
 	SSH       SSHConfig       `toml:"ssh"`
+	Services  ServicesConfig  `toml:"services"`
 	Auth      AuthConfig      `toml:"auth"`
 	Log       LogConfig       `toml:"log"`
 }
@@ -133,6 +139,10 @@ func defaultFileConfig() FileConfig {
 			Enabled:    true,
 			ConfigPath: "/etc/ssh/sshd_config",
 			DropinDir:  "/etc/ssh/sshd_config.d",
+		},
+		Services: ServicesConfig{
+			Enabled:            true,
+			CommandTimeoutSecs: 60,
 		},
 		Log: LogConfig{Level: "info"},
 	}
@@ -263,6 +273,9 @@ func validate(cfg *FileConfig) error {
 		if !filepath.IsAbs(cfg.SSH.ConfigPath) || !filepath.IsAbs(cfg.SSH.DropinDir) {
 			return errors.New("ssh.config_path and ssh.dropin_dir must be absolute paths")
 		}
+	}
+	if cfg.Services.CommandTimeoutSecs < 5 || cfg.Services.CommandTimeoutSecs > 120 {
+		return errors.New("services.command_timeout_seconds must be between 5 and 120")
 	}
 	switch strings.ToLower(cfg.Log.Level) {
 	case "debug", "info", "warn", "error":

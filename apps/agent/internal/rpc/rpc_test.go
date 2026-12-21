@@ -84,6 +84,16 @@ func TestKillProcessGuards(t *testing.T) {
 	}
 }
 
+func TestServicesRPCDispatch(t *testing.T) {
+	handler := NewHandler()
+	if _, rpcErr := handler.Handle("services.list", json.RawMessage(`{}`)); rpcErr == nil || rpcErr.Code != "services_unavailable" {
+		t.Fatalf("expected services_unavailable, got %+v", rpcErr)
+	}
+	if _, rpcErr := handler.Handle("services.unknown", json.RawMessage(`{}`)); rpcErr == nil || rpcErr.Code != "services_unavailable" {
+		t.Fatalf("expected services_unavailable for prefix dispatch, got %+v", rpcErr)
+	}
+}
+
 func TestHandleDispatch(t *testing.T) {
 	handler := NewHandler()
 	if _, rpcErr := handler.Handle("system.unknown", json.RawMessage(`{}`)); rpcErr == nil || rpcErr.Code != "method_not_found" {

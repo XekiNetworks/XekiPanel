@@ -41,6 +41,7 @@ import { registerDockerRoutes } from './routes/docker.js';
 import { registerFileRoutes } from './routes/files.js';
 import { registerNodeRoutes } from './routes/nodes.js';
 import { registerSecurityRoutes } from './routes/security.js';
+import { registerServiceRoutes } from './routes/services.js';
 import { registerSiteRoutes } from './routes/sites.js';
 import { registerSystemRoutes } from './routes/system.js';
 import { registerTaskRoutes } from './routes/tasks.js';
@@ -338,6 +339,7 @@ export async function createApp(config: MasterConfig): Promise<BuiltApp> {
   registerAdminRoutes(app, { authService, auditService, nodes: nodeService, agents: agentGateway, config });
   registerAlertRoutes(app, { alerts: alertService });
   registerSecurityRoutes(app, { nodes: nodeService, agents: agentGateway });
+  registerServiceRoutes(app, { nodes: nodeService, agents: agentGateway });
   registerBatchRoutes(app, { batch: batchService });
   registerBackupRoutes(app, { backups: backupService });
 

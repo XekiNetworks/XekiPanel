@@ -195,6 +195,10 @@ func (h *Handler) handleDomain(method string, rawParams json.RawMessage) (any, *
 		result, rpcErr := h.handleSecurity(method, rawParams)
 		return result, rpcErr, true
 	}
+	if strings.HasPrefix(method, "services.") {
+		result, rpcErr := h.handleServices(method, rawParams)
+		return result, rpcErr, true
+	}
 	return nil, nil, false
 }
 
