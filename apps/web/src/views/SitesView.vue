@@ -3,6 +3,7 @@ import type { Certificate, Site, SiteRuntime, SiteStatus } from '@xekipanel/prot
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '@/api';
+import SiteConfigModal from '@/components/SiteConfigModal.vue';
 import SiteModal from '@/components/SiteModal.vue';
 import ToggleSwitch from '@/components/ToggleSwitch.vue';
 import { useNodesStore } from '@/stores/nodes';
@@ -31,6 +32,8 @@ const certificates = ref<Certificate[]>([]);
 
 const modalOpen = ref(false);
 const editingSite = ref<Site | null>(null);
+const configOpen = ref(false);
+const configSite = ref<Site | null>(null);
 const togglingId = ref<string | null>(null);
 const applyingId = ref<string | null>(null);
 const deleteTarget = ref<Site | null>(null);
@@ -208,6 +211,15 @@ async function onSaved() {
   await Promise.all([loadSites(false), loadCertificates()]);
 }
 
+function openSiteConfig(site: Site) {
+  configSite.value = site;
+  configOpen.value = true;
+}
+
+async function onConfigSaved() {
+  await loadSites(true);
+}
+
 async function toggleSite(site: Site) {
   if (togglingId.value) return;
   pageError.value = '';
@@ -265,6 +277,7 @@ function siteMenu(site: Site) {
   return [
     [
       { label: '编辑', icon: 'i-lucide-pencil', onSelect: () => openEdit(site) },
+      { label: '编辑配置', icon: 'i-lucide-file-code-2', onSelect: () => openSiteConfig(site) },
       { label: '重新应用', icon: 'i-lucide-refresh-cw', onSelect: () => void applySite(site) },
       { label: '删除', icon: 'i-lucide-trash-2', onSelect: () => askDelete(site) },
     ],
@@ -287,6 +300,8 @@ function resetForNode() {
   sitesError.value = '';
   pageError.value = '';
   modalOpen.value = false;
+  configOpen.value = false;
+  configSite.value = null;
   deleteTarget.value = null;
 }
 
@@ -427,7 +442,10 @@ onMounted(() => {
             <tbody>
               <tr v-for="site in sites" :key="site.id">
                 <td>
-                  <span class="text-[12.5px] font-medium text-[var(--app-text)]">{{ site.name }}</span>
+                  <div class="flex items-center gap-1.5">
+                    <span class="text-[12.5px] font-medium text-[var(--app-text)]">{{ site.name }}</span>
+                    <span v-if="site.hasCustomConfig" class="chip">已定制</span>
+                  </div>
                   <p v-if="site.lastError" class="mt-0.5 max-w-[260px] truncate font-mono text-[10.5px] text-[var(--app-danger)]" :title="site.lastError">
                     {{ site.lastError }}
                   </p>
@@ -518,6 +536,13 @@ onMounted(() => {
     </UModal>
 
     <SiteModal v-model:open="modalOpen" :node-id="nodeId" :site="editingSite" @done="onSaved" />
+    <SiteConfigModal
+      v-model:open="configOpen"
+      :site="configSite"
+      :node-online="online"
+      :runtime-running="Boolean(runtime?.running)"
+      @saved="onConfigSaved"
+    />
 
     <UModal
       v-model:open="deleteOpen"

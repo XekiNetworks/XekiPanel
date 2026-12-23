@@ -322,6 +322,15 @@ const MIGRATIONS: Array<{ version: number; sql: string }> = [
       CREATE INDEX idx_backup_records_repo ON backup_records(repository_id, created_at DESC);
     `,
   },
+  {
+    version: 5,
+    sql: `
+      ALTER TABLE sites ADD COLUMN custom_config TEXT;
+      ALTER TABLE sites ADD COLUMN custom_base_config TEXT NOT NULL DEFAULT '';
+      ALTER TABLE sites ADD COLUMN config_revision INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE sites ADD COLUMN config_conflict INTEGER NOT NULL DEFAULT 0;
+    `,
+  },
 ];
 
 export function migrate(db: Database): void {

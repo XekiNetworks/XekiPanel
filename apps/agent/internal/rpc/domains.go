@@ -739,6 +739,26 @@ func (h *Handler) handleSites(method string, rawParams json.RawMessage) (any, *E
 			return fail(err)
 		}
 		return result, nil
+	case "sites.config.preview":
+		var params sites.PreviewRequest
+		if rpcErr := decodeParams(rawParams, &params); rpcErr != nil {
+			return nil, rpcErr
+		}
+		result, err := h.sites.PreviewConfig(params)
+		if err != nil {
+			return fail(err)
+		}
+		return result, nil
+	case "sites.config.apply":
+		var params sites.ApplyConfigRequest
+		if rpcErr := decodeParams(rawParams, &params); rpcErr != nil {
+			return nil, rpcErr
+		}
+		result, err := h.sites.ApplyConfig(params)
+		if err != nil {
+			return fail(err)
+		}
+		return result, nil
 	case "sites.remove":
 		var params siteIDParams
 		if rpcErr := decodeParams(rawParams, &params); rpcErr != nil {

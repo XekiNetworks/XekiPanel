@@ -211,6 +211,9 @@ importers:
       bcryptjs:
         specifier: ^3.0.3
         version: 3.0.3
+      diff:
+        specifier: ^8.0.4
+        version: 8.0.4
       fastify:
         specifier: ^5.12.10
         version: 5.12.10
@@ -1881,6 +1884,10 @@ packages:
         optional: true
       cac:
         optional: true
+
+  diff@8.0.4:
+    resolution: {integrity: sha512-DPi0FmjiSU5EvQV0++GFDOJ9ASQUVFh5kD+OzOnYdi7n3Wpm9hWWGfB/O2blfHcMVTL5WkQXSnRiK9makhrcnw==}
+    engines: {node: '>=0.3.1'}
 
   dijkstrajs@1.0.3:
     resolution: {integrity: sha512-qiSlmBq9+BCdCA/L46dw8Uy93mloxsPSbwnm5yrKn2vMPiy8KyAskTF6zuV/j5BMsmOGZDPs7KjU+mjb670kfA==}
@@ -5102,6 +5109,8 @@ snapshots:
     transitivePeerDependencies:
       - ocache
       - srvx
+
+  diff@8.0.4: {}
 
   dijkstrajs@1.0.3: {}
 

@@ -89,8 +89,8 @@ async function submit() {
     emit('done');
     isOpen.value = false;
   } catch (error) {
-    if (error instanceof ApiError && error.code === 'site_apply_failed') {
-      // The record is saved with error status; close so the list can show the failed validation output.
+    if (error instanceof ApiError && (error.code === 'site_apply_failed' || error.code === 'site_config_conflict')) {
+      // The record is saved with error status; close so the list can show the failed validation or merge state.
       emit('done');
       isOpen.value = false;
       return;

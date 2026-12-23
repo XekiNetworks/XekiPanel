@@ -1,6 +1,10 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { CreateSiteRequestSchema } from '@xekipanel/protocol';
+import {
+  CreateSiteRequestSchema,
+  ResetSiteConfigRequestSchema,
+  SaveSiteConfigRequestSchema,
+} from '@xekipanel/protocol';
 import type { SiteService } from '../services/site-service.js';
 import { parseWith } from './util.js';
 
@@ -45,6 +49,30 @@ export function registerSiteRoutes(app: FastifyInstance, deps: { sites: SiteServ
     async (request) => {
       const input = parseWith(ToggleSchema, request.body ?? {}, '站点参数无效');
       return { site: await sites.toggleSite(request.params.siteId, input.enabled) };
+    },
+  );
+
+  app.get<{ Params: { siteId: string } }>(
+    '/api/sites/:siteId/config',
+    { preHandler: app.authenticate },
+    async (request) => ({ config: await sites.getSiteConfig(request.params.siteId) }),
+  );
+
+  app.put<{ Params: { siteId: string } }>(
+    '/api/sites/:siteId/config',
+    { preHandler: app.authenticate },
+    async (request) => {
+      const input = parseWith(SaveSiteConfigRequestSchema, request.body ?? {}, '配置参数无效');
+      return { site: await sites.saveSiteConfig(request.params.siteId, input) };
+    },
+  );
+
+  app.post<{ Params: { siteId: string } }>(
+    '/api/sites/:siteId/config/reset',
+    { preHandler: app.authenticate },
+    async (request) => {
+      const input = parseWith(ResetSiteConfigRequestSchema, request.body ?? {}, '配置参数无效');
+      return { site: await sites.resetSiteConfig(request.params.siteId, input) };
     },
   );
 

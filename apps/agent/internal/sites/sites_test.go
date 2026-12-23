@@ -292,3 +292,93 @@ func TestAcmeFilesAndCertificateDeploy(t *testing.T) {
 		t.Fatalf("expected mismatched key to be rejected")
 	}
 }
+
+func TestPreviewAndApplyCustomConfigAcrossEngines(t *testing.T) {
+	cases := []struct {
+		engine      string
+		configPath  func(m *Manager, id string) string
+		containsCmd string
+	}{
+		{"nginx", func(m *Manager, id string) string { return filepath.Join(m.confDir, id+".conf") }, "nginx -t"},
+		{"openresty", func(m *Manager, id string) string { return filepath.Join(m.confDir, id+".conf") }, "/usr/local/openresty/bin/openresty -t"},
+		{"caddy", func(m *Manager, id string) string { return filepath.Join(m.confDir, "sites", id+".caddy") }, "caddy validate"},
+	}
+	spec := SiteSpec{ID: "site-00000011", Name: "web", Domains: []string{"example.com"}, Type: "static", Root: "/var/www/web"}
+
+	for _, tc := range cases {
+		t.Run(tc.engine, func(t *testing.T) {
+			m, calls := newTestManager(t, tc.engine)
+			preview, err := m.PreviewConfig(PreviewRequest{Site: spec})
+			if err != nil {
+				t.Fatalf("preview: %v", err)
+			}
+			if preview.Engine != tc.engine || !strings.Contains(preview.Content, "example.com") ||
+				(tc.engine == "caddy" && !strings.Contains(preview.Content, "file_server")) ||
+				(tc.engine != "caddy" && !strings.Contains(preview.Content, "listen 80;")) {
+				t.Fatalf("unexpected preview: %+v", preview)
+			}
+			if _, err := os.Stat(tc.configPath(m, spec.ID)); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("preview must not write config file")
+			}
+
+			custom := "# custom prefix\n" + preview.Content + "# custom suffix\n"
+			if _, err := m.ApplyConfig(ApplyConfigRequest{ID: spec.ID, Content: custom}); err != nil {
+				t.Fatalf("apply custom config: %v", err)
+			}
+			data, err := os.ReadFile(tc.configPath(m, spec.ID))
+			if err != nil || string(data) != custom {
+				t.Fatalf("custom config not preserved verbatim: %q err=%v", data, err)
+			}
+			foundValidate := false
+			for _, call := range *calls {
+				if strings.Contains(call, tc.containsCmd) {
+					foundValidate = true
+				}
+			}
+			if !foundValidate {
+				t.Fatalf("expected engine validation command %q, got %v", tc.containsCmd, *calls)
+			}
+
+			m.runDocker = func(_ context.Context, args ...string) (string, error) {
+				*calls = append(*calls, strings.Join(args, " "))
+				if len(args) >= 2 && args[0] == "container" && args[1] == "inspect" {
+					return "running", nil
+				}
+				if len(args) >= 2 && args[0] == "exec" {
+					return "invalid config", errors.New("exit status 1")
+				}
+				return "", nil
+			}
+			if _, err := m.ApplyConfig(ApplyConfigRequest{ID: spec.ID, Content: "# broken\n"}); err == nil {
+				t.Fatalf("expected validation failure")
+			}
+			after, _ := os.ReadFile(tc.configPath(m, spec.ID))
+			if string(after) != custom {
+				t.Fatalf("failed validation changed the live config")
+			}
+			if _, err := os.Stat(tc.configPath(m, spec.ID)); err != nil {
+				t.Fatalf("live config disappeared: %v", err)
+			}
+			candidate := filepath.Join(filepath.Dir(tc.configPath(m, spec.ID)), spec.ID+".candidate"+m.spec().ext)
+			if _, err := os.Stat(candidate); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("candidate config left behind")
+			}
+		})
+	}
+}
+
+func TestApplyCustomConfigRejectsInvalidInput(t *testing.T) {
+	m, _ := newTestManager(t, "nginx")
+	badContents := []string{"", "   \n", "bad\x00config", strings.Repeat("x", maxConfigBytes+1)}
+	for _, content := range badContents {
+		if _, err := m.ApplyConfig(ApplyConfigRequest{ID: "site-00000011", Content: content}); err == nil {
+			t.Fatalf("expected invalid content to be rejected")
+		}
+	}
+	if _, err := m.ApplyConfig(ApplyConfigRequest{ID: "../escape", Content: "server {}"}); err == nil {
+		t.Fatalf("expected invalid site id to be rejected")
+	}
+	if _, err := m.PreviewConfig(PreviewRequest{Site: SiteSpec{ID: "site-00000011", Name: "ssl", Domains: []string{"example.com"}, Type: "static", Root: "/var/www", SSL: true}}); err == nil {
+		t.Fatalf("expected SSL preview without certificate id to be rejected")
+	}
+}

@@ -56,6 +56,8 @@ export const SiteSchema = z.object({
   enabled: z.boolean(),
   status: SiteStatusSchema,
   lastError: z.string(),
+  hasCustomConfig: z.boolean().default(false),
+  configConflict: z.boolean().default(false),
   createdAt: TimestampSchema,
   updatedAt: TimestampSchema,
 });
@@ -123,3 +125,53 @@ export const SiteApplyRequestSchema = z.object({
   certificate: SiteCertificatePayloadSchema.nullable(),
 });
 export type SiteApplyRequest = z.infer<typeof SiteApplyRequestSchema>;
+
+export const SiteConfigContentSchema = z
+  .string()
+  .min(1, '配置内容不能为空')
+  .max(262144, '配置内容不能超过 256 KiB');
+export type SiteConfigContent = z.infer<typeof SiteConfigContentSchema>;
+
+export const SiteConfigPreviewRequestSchema = z.object({
+  site: SiteApplySiteSchema,
+  certificateId: z.string().min(1).max(100).nullable(),
+});
+export type SiteConfigPreviewRequest = z.infer<typeof SiteConfigPreviewRequestSchema>;
+
+export const SiteConfigPreviewSchema = z.object({
+  engine: WebEngineSchema,
+  content: z.string(),
+});
+export type SiteConfigPreview = z.infer<typeof SiteConfigPreviewSchema>;
+
+export const SiteConfigViewSchema = z.object({
+  siteId: z.string(),
+  engine: WebEngineSchema,
+  generated: z.string(),
+  custom: z.string().nullable(),
+  effective: z.string().nullable(),
+  baseHash: z.string(),
+  revision: z.number().int().nonnegative(),
+  conflict: z.boolean(),
+  updatedAt: TimestampSchema,
+});
+export type SiteConfigView = z.infer<typeof SiteConfigViewSchema>;
+
+export const SaveSiteConfigRequestSchema = z.object({
+  content: SiteConfigContentSchema,
+  expectedRevision: z.number().int().nonnegative(),
+  baseHash: z.string().min(16).max(128),
+});
+export type SaveSiteConfigRequest = z.infer<typeof SaveSiteConfigRequestSchema>;
+
+export const ResetSiteConfigRequestSchema = z.object({
+  expectedRevision: z.number().int().nonnegative(),
+});
+export type ResetSiteConfigRequest = z.infer<typeof ResetSiteConfigRequestSchema>;
+
+export const SiteConfigApplyRequestSchema = z.object({
+  id: z.string().min(1).max(100),
+  content: SiteConfigContentSchema,
+  certificate: SiteCertificatePayloadSchema.nullable().optional().default(null),
+});
+export type SiteConfigApplyRequest = z.infer<typeof SiteConfigApplyRequestSchema>;

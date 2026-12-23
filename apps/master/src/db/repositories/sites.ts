@@ -14,6 +14,10 @@ export interface SiteRow {
   enabled: number;
   status: SiteStatus;
   last_error: string;
+  custom_config: string | null;
+  custom_base_config: string;
+  config_revision: number;
+  config_conflict: number;
   created_at: number;
   updated_at: number;
 }
@@ -40,8 +44,9 @@ export class SiteRepository {
   insert(row: SiteRow): void {
     this.db.run(
       `INSERT INTO sites
-        (id, node_id, name, domains_json, site_type, root, upstream, ssl, certificate_id, enabled, status, last_error, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (id, node_id, name, domains_json, site_type, root, upstream, ssl, certificate_id, enabled, status, last_error,
+         custom_config, custom_base_config, config_revision, config_conflict, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         row.id,
         row.node_id,
@@ -55,6 +60,10 @@ export class SiteRepository {
         row.enabled,
         row.status,
         row.last_error,
+        row.custom_config,
+        row.custom_base_config,
+        row.config_revision,
+        row.config_conflict,
         row.created_at,
         row.updated_at,
       ],
@@ -64,7 +73,8 @@ export class SiteRepository {
   update(row: SiteRow): void {
     this.db.run(
       `UPDATE sites SET name = ?, domains_json = ?, site_type = ?, root = ?, upstream = ?, ssl = ?, certificate_id = ?,
-         enabled = ?, status = ?, last_error = ?, updated_at = ? WHERE id = ?`,
+         enabled = ?, status = ?, last_error = ?, custom_config = ?, custom_base_config = ?, config_revision = ?,
+         config_conflict = ?, updated_at = ? WHERE id = ?`,
       [
         row.name,
         row.domains_json,
@@ -76,6 +86,10 @@ export class SiteRepository {
         row.enabled,
         row.status,
         row.last_error,
+        row.custom_config,
+        row.custom_base_config,
+        row.config_revision,
+        row.config_conflict,
         row.updated_at,
         row.id,
       ],

@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/xekipanel/xekipanel/agent/internal/apperr"
 	"github.com/xekipanel/xekipanel/agent/internal/config"
@@ -37,6 +38,24 @@ type ApplyRequest struct {
 	Site        SiteSpec            `json:"site"`
 	Certificate *CertificatePayload `json:"certificate"`
 }
+
+type PreviewRequest struct {
+	Site          SiteSpec `json:"site"`
+	CertificateID string   `json:"certificateId"`
+}
+
+type ConfigPreview struct {
+	Engine  string `json:"engine"`
+	Content string `json:"content"`
+}
+
+type ApplyConfigRequest struct {
+	ID          string              `json:"id"`
+	Content     string              `json:"content"`
+	Certificate *CertificatePayload `json:"certificate"`
+}
+
+const maxConfigBytes = 256 * 1024
 
 type RuntimeStatus struct {
 	Engine    string `json:"engine"`
@@ -471,6 +490,69 @@ func (m *Manager) writeCertificatePair(id, certPem, keyPem string) (func(), erro
 		return nil, apperr.New("filesystem_error", "无法写入私钥文件")
 	}
 	return restore, nil
+}
+
+func validateConfigContent(content string) error {
+	if !utf8.ValidString(content) {
+		return apperr.New("invalid_params", "配置内容必须是有效的 UTF-8 文本")
+	}
+	if strings.ContainsRune(content, '\x00') {
+		return apperr.New("invalid_params", "配置内容不能包含 NUL 字符")
+	}
+	if strings.TrimSpace(content) == "" {
+		return apperr.New("invalid_params", "配置内容不能为空")
+	}
+	if len(content) > maxConfigBytes {
+		return apperr.New("invalid_params", "配置内容不能超过 256 KiB")
+	}
+	return nil
+}
+
+func (m *Manager) PreviewConfig(req PreviewRequest) (ConfigPreview, error) {
+	if err := m.enabled(); err != nil {
+		return ConfigPreview{}, err
+	}
+	certificateID := ""
+	if req.Site.SSL {
+		if !certIDPattern.MatchString(req.CertificateID) {
+			return ConfigPreview{}, apperr.New("invalid_params", "证书 ID 无效")
+		}
+		certificateID = req.CertificateID
+	}
+	content, err := renderSite(m.cfg.Engine, req.Site, certificateID)
+	if err != nil {
+		return ConfigPreview{}, err
+	}
+	return ConfigPreview{Engine: m.cfg.Engine, Content: content}, nil
+}
+
+func (m *Manager) ApplyConfig(req ApplyConfigRequest) (ActionResult, error) {
+	if err := m.enabled(); err != nil {
+		return ActionResult{}, err
+	}
+	if !siteIDPattern.MatchString(req.ID) {
+		return ActionResult{}, apperr.New("invalid_params", "站点 ID 无效")
+	}
+	if err := validateConfigContent(req.Content); err != nil {
+		return ActionResult{}, err
+	}
+	if err := m.ensureRunning(); err != nil {
+		return ActionResult{}, err
+	}
+	restoreCert := func() {}
+	if req.Certificate != nil {
+		restore, err := m.writeCertificatePair(req.Certificate.ID, req.Certificate.CertPem, req.Certificate.KeyPem)
+		if err != nil {
+			return ActionResult{}, err
+		}
+		restoreCert = restore
+	}
+	output, err := m.applyConfig(req.ID, req.Content)
+	if err != nil {
+		restoreCert()
+		return ActionResult{}, err
+	}
+	return ActionResult{OK: true, Output: output}, nil
 }
 
 func (m *Manager) ApplySite(req ApplyRequest) (ActionResult, error) {

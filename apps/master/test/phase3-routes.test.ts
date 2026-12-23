@@ -520,4 +520,176 @@ LccsklO7Bh6lRxJ7/OPpqVbhhJkrEM9o1aceY35aEEY2NAWq4fRJmSDq
     });
     expect(after.body.items).toHaveLength(0);
   });
+
+  it('edits site configuration on top of generated templates and merges later changes', async () => {
+    const { adminToken, nodeId, setRpc } = await registerNode();
+    let upstream = 'http://127.0.0.1:8000';
+    let applyFailure: string | null = null;
+    const appliedContents: string[] = [];
+    setRpc((method, params) => {
+      if (method === 'sites.apply' || method === 'sites.remove') return ok;
+      if (method === 'sites.config.preview') {
+        const site = params.site as { domains: string[]; upstream: string };
+        return {
+          engine: 'nginx',
+          content: `server {\n    listen 80;\n    server_name ${site.domains.join(' ')};\n    location / {\n        proxy_pass ${site.upstream};\n    }\n}\n`,
+        };
+      }
+      if (method === 'sites.config.apply') {
+        if (applyFailure) return { ok: false, error: { code: 'config_invalid', message: applyFailure } };
+        appliedContents.push(String(params.content));
+        return ok;
+      }
+      return { ok: false, error: { code: 'method_not_found', message: 'unexpected' } };
+    });
+
+    const created = await apiJson<{ site: { id: string; hasCustomConfig: boolean; configConflict: boolean } }>(
+      h.baseUrl,
+      `/api/nodes/${nodeId}/sites`,
+      {
+        method: 'POST',
+        token: adminToken,
+        body: { name: 'custom-web', domains: ['custom.example.com'], type: 'proxy', upstream },
+      },
+    );
+    expect(created.status).toBe(200);
+    expect(created.body.site).toMatchObject({ hasCustomConfig: false, configConflict: false });
+    const siteId = created.body.site.id;
+
+    const initial = await apiJson<{
+      config: { generated: string; custom: string | null; effective: string; baseHash: string; revision: number };
+    }>(h.baseUrl, `/api/sites/${siteId}/config`, { token: adminToken });
+    expect(initial.status).toBe(200);
+    expect(initial.body.config.custom).toBeNull();
+
+    const customized = initial.body.config.generated
+      .replace('listen 80;', 'listen 8080;')
+      .replace('    }\n}', '    }\n    # keep custom comment\n}');
+    const saved = await apiJson<{ site: { hasCustomConfig: boolean; status: string } }>(
+      h.baseUrl,
+      `/api/sites/${siteId}/config`,
+      {
+        method: 'PUT',
+        token: adminToken,
+        body: {
+          content: customized,
+          expectedRevision: initial.body.config.revision,
+          baseHash: initial.body.config.baseHash,
+        },
+      },
+    );
+    expect(saved.status).toBe(200);
+    expect(saved.body.site).toMatchObject({ hasCustomConfig: true, status: 'applied' });
+    expect(appliedContents.at(-1)).toBe(customized);
+
+    upstream = 'http://127.0.0.1:9000';
+    const updated = await apiJson<{ site: { hasCustomConfig: boolean; status: string } }>(
+      h.baseUrl,
+      `/api/sites/${siteId}`,
+      {
+        method: 'PUT',
+        token: adminToken,
+        body: { name: 'custom-web', domains: ['custom.example.com'], type: 'proxy', upstream },
+      },
+    );
+    expect(updated.status).toBe(200);
+    expect(updated.body.site).toMatchObject({ hasCustomConfig: true, status: 'applied' });
+    expect(appliedContents.at(-1)).toContain('listen 8080;');
+    expect(appliedContents.at(-1)).toContain('proxy_pass http://127.0.0.1:9000;');
+    expect(appliedContents.at(-1)).toContain('# keep custom comment');
+
+    const current = await apiJson<{
+      config: { effective: string; baseHash: string; revision: number; conflict: boolean };
+    }>(h.baseUrl, `/api/sites/${siteId}/config`, { token: adminToken });
+    expect(current.body.config.conflict).toBe(false);
+    const conflicting = current.body.config.effective.replace(
+      'proxy_pass http://127.0.0.1:9000;',
+      'proxy_pass http://127.0.0.1:7000;',
+    );
+    const conflictSave = await apiJson(h.baseUrl, `/api/sites/${siteId}/config`, {
+      method: 'PUT',
+      token: adminToken,
+      body: {
+        content: conflicting,
+        expectedRevision: current.body.config.revision,
+        baseHash: current.body.config.baseHash,
+      },
+    });
+    expect(conflictSave.status).toBe(200);
+
+    upstream = 'http://127.0.0.1:9100';
+    const conflictUpdate = await apiJson<{ error: { code: string } }>(h.baseUrl, `/api/sites/${siteId}`, {
+      method: 'PUT',
+      token: adminToken,
+      body: { name: 'custom-web', domains: ['custom.example.com'], type: 'proxy', upstream },
+    });
+    expect(conflictUpdate.status).toBe(409);
+    expect(conflictUpdate.body.error.code).toBe('site_config_conflict');
+
+    const conflicted = await apiJson<{
+      config: { generated: string; custom: string; effective: string | null; conflict: boolean; revision: number; baseHash: string };
+    }>(h.baseUrl, `/api/sites/${siteId}/config`, { token: adminToken });
+    expect(conflicted.body.config.conflict).toBe(true);
+    expect(conflicted.body.config.effective).toBeNull();
+
+    const resolvedContent = conflicted.body.config.generated.replace(
+      'proxy_pass http://127.0.0.1:9100;',
+      'proxy_pass http://127.0.0.1:7100;',
+    );
+    const resolved = await apiJson<{ site: { status: string; configConflict: boolean } }>(
+      h.baseUrl,
+      `/api/sites/${siteId}/config`,
+      {
+        method: 'PUT',
+        token: adminToken,
+        body: {
+          content: resolvedContent,
+          expectedRevision: conflicted.body.config.revision,
+          baseHash: conflicted.body.config.baseHash,
+        },
+      },
+    );
+    expect(resolved.status).toBe(200);
+    expect(resolved.body.site).toMatchObject({ status: 'applied', configConflict: false });
+
+    const beforeFailure = await apiJson<{
+      config: { custom: string; revision: number; baseHash: string };
+    }>(h.baseUrl, `/api/sites/${siteId}/config`, { token: adminToken });
+    applyFailure = '配置校验失败: nginx: [emerg] bad directive';
+    const failedSave = await apiJson<{ error: { code: string; message: string } }>(
+      h.baseUrl,
+      `/api/sites/${siteId}/config`,
+      {
+        method: 'PUT',
+        token: adminToken,
+        body: {
+          content: `${beforeFailure.body.config.custom}\n# not applied\n`,
+          expectedRevision: beforeFailure.body.config.revision,
+          baseHash: beforeFailure.body.config.baseHash,
+        },
+      },
+    );
+    expect(failedSave.status).toBe(422);
+    expect(failedSave.body.error.code).toBe('site_apply_failed');
+    const afterFailure = await apiJson<{
+      config: { custom: string; revision: number };
+    }>(h.baseUrl, `/api/sites/${siteId}/config`, { token: adminToken });
+    expect(afterFailure.body.config.revision).toBe(beforeFailure.body.config.revision);
+    expect(afterFailure.body.config.custom).toBe(beforeFailure.body.config.custom);
+
+    applyFailure = null;
+    const reset = await apiJson<{ site: { hasCustomConfig: boolean; status: string } }>(
+      h.baseUrl,
+      `/api/sites/${siteId}/config/reset`,
+      {
+        method: 'POST',
+        token: adminToken,
+        body: { expectedRevision: afterFailure.body.config.revision },
+      },
+    );
+    expect(reset.status).toBe(200);
+    expect(reset.body.site).toMatchObject({ hasCustomConfig: false, status: 'applied' });
+    expect(appliedContents.at(-1)).toContain('proxy_pass http://127.0.0.1:9100;');
+    expect(appliedContents.at(-1)).not.toContain('[emerg]');
+  });
 });

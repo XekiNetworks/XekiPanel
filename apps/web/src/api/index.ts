@@ -102,9 +102,12 @@ import type {
   InstallAppRequest,
   InstalledApp,
   InstalledAppsResult,
+  ResetSiteConfigRequest,
+  SaveSiteConfigRequest,
   SetDatabaseUserPasswordRequest,
   Site,
   SiteActionResult,
+  SiteConfigView,
   SiteRuntime,
   UploadCertificateRequest,
 } from '@xekipanel/protocol';
@@ -428,6 +431,23 @@ export const api = {
   },
   applySite(siteId: string) {
     return apiRequest<{ site: Site }>(`/api/sites/${enc(siteId)}/apply`, { method: 'POST', body: {}, timeoutMs: 60_000 });
+  },
+  getSiteConfig(siteId: string) {
+    return apiRequest<{ config: SiteConfigView }>(`/api/sites/${enc(siteId)}/config`, { timeoutMs: 30_000 });
+  },
+  saveSiteConfig(siteId: string, input: SaveSiteConfigRequest) {
+    return apiRequest<{ site: Site }>(`/api/sites/${enc(siteId)}/config`, {
+      method: 'PUT',
+      body: input,
+      timeoutMs: 60_000,
+    });
+  },
+  resetSiteConfig(siteId: string, input: ResetSiteConfigRequest) {
+    return apiRequest<{ site: Site }>(`/api/sites/${enc(siteId)}/config/reset`, {
+      method: 'POST',
+      body: input,
+      timeoutMs: 60_000,
+    });
   },
   toggleSite(siteId: string, enabled: boolean) {
     return apiRequest<{ site: Site }>(`/api/sites/${enc(siteId)}/toggle`, { method: 'POST', body: { enabled }, timeoutMs: 60_000 });
